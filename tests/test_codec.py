@@ -135,6 +135,51 @@ def test_encoded_and_decoded_inputs_respect_their_own_encoding() -> None:
     assert bmfont.loads(_XML.encode('utf-8-sig')) == expected
 
 
+@pytest.mark.parametrize('fmt', ['xml', 'text', 'binary'])
+def test_explicit_encoding_applies_to_names_without_changing_charset(fmt: bmfont.Format) -> None:
+    font = bmfont.loads(_XML)
+    font.pages = ['字体0.png', '字体1.png']
+    stream = BytesIO()
+    bmfont.dump(font, stream, fmt=fmt, encoding='gbk')
+    data = stream.getvalue()
+    assert '雪'.encode('gbk') in data
+    assert '字体1.png'.encode('gbk') in data
+    assert bmfont.loads(data, fmt=fmt, encoding='gbk') == font
+    stream.seek(0)
+    assert bmfont.load(stream, encoding='gbk') == font
+    assert bmfont.dumps(font, fmt=fmt, encoding='gbk') == data
+
+
+@pytest.mark.parametrize('fmt', ['xml', 'text'])
+@pytest.mark.parametrize('encoding', ['utf-8-sig', 'utf-16'])
+def test_bom_occurs_only_at_the_start(fmt: bmfont.Format, encoding: str) -> None:
+    font = bmfont.loads(_XML)
+    data = bmfont.dumps(font, fmt=fmt, encoding=encoding)
+    bom = ''.encode(encoding)
+    assert data.startswith(bom)
+    assert data.count(bom) == 1
+    assert bmfont.loads(data, encoding=encoding) == font
+    if fmt == 'xml' or encoding == 'utf-8-sig':
+        assert bmfont.loads(data) == font
+
+
+def test_encoding_overrides_xml_declaration_for_bytes_only() -> None:
+    assert bmfont.loads(_XML.encode('gbk'), encoding='gbk') == bmfont.loads(_XML)
+    with pytest.raises(TypeError, match='encoding'):
+        bmfont.loads(_XML, encoding='gbk')
+
+
+@pytest.mark.parametrize('fmt', ['text', 'binary'])
+def test_unencodable_name_leaves_stream_unchanged(fmt: bmfont.Format) -> None:
+    font = bmfont.loads(_XML)
+    font.info.face = 'Example'
+    font.pages = ['a.png', '雪.png']
+    target = BytesIO(b'unchanged')
+    with pytest.raises(UnicodeEncodeError):
+        bmfont.dump(font, target, fmt=fmt, encoding='ascii')
+    assert target.getvalue() == b'unchanged'
+
+
 def test_edit_and_roundtrip_inside_a_zip_stream() -> None:
     buffer = BytesIO()
     font = bmfont.loads(_XML)

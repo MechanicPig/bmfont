@@ -62,7 +62,8 @@ def test_decoded_legacy_text_can_be_converted_to_utf8() -> None:
     data = text.encode('cp1252')
     with pytest.raises(ValueError):
         bmfont.loads(data)
-    font = bmfont.loads(data.decode('cp1252'))
+    font = bmfont.loads(data, encoding='cp1252')
+    assert bmfont.loads(data.decode('cp1252')) == font
     assert font.info.charset == 'ANSI'
     assert bmfont.dumps(font, fmt='text').decode().startswith('info face="É & Rock = 2" ')
 

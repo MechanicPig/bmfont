@@ -136,6 +136,30 @@ def test_binary_requires_bytes_and_does_not_guess_other_formats() -> None:
         bmfont.loads(_BINARY, fmt='xml')
 
 
+def test_binary_name_lengths_use_the_selected_encoding() -> None:
+    font = bmfont.loads(_REQUIRED)
+    font.pages = ['雪.png', 'ab.png']
+    with pytest.raises(ValueError, match='equal'):
+        bmfont.dumps(font, fmt='binary')
+    data = bmfont.dumps(font, fmt='binary', encoding='gbk')
+    assert b'\xd1\xa9.png\0ab.png\0' in data
+    assert bmfont.loads(data, encoding='gbk') == font
+    # D1 A9 is also valid UTF-8. The default must not guess a different encoding.
+    assert bmfont.loads(data).info.face == '\u0469'
+    font.info.face = '字体'
+    data = bmfont.dumps(font, fmt='binary', encoding='gbk')
+    with pytest.raises(UnicodeDecodeError):
+        bmfont.loads(data)
+
+
+@pytest.mark.parametrize('encoding', ['utf-16', 'utf-16-le', 'utf-8-sig'])
+def test_binary_names_require_a_single_nul_terminator(encoding: str) -> None:
+    with pytest.raises(ValueError, match='NUL'):
+        bmfont.loads(_BINARY, encoding=encoding)
+    with pytest.raises(ValueError, match='NUL'):
+        bmfont.dumps(bmfont.loads(_BINARY), fmt='binary', encoding=encoding)
+
+
 @pytest.mark.parametrize(
     'data',
     [

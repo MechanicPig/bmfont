@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Callable, Iterator
-from io import BytesIO, StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 
 from . import _records
 from .model import Font
@@ -100,10 +100,12 @@ def _iter_lines(font: Font) -> Iterator[str]:
             yield _line('kerning', attrs)
 
 
-def encode(font: Font) -> bytes:
-    """Write UTF-8 with one record per line, including the final line ending."""
+def encode(font: Font, encoding: str) -> bytes:
+    """Use a single encoder across records, including for encodings with a BOM."""
     out = BytesIO()
-    for line in _iter_lines(font):
-        out.write(line.encode())
-        out.write(b'\r\n')
-    return out.getvalue()
+    with TextIOWrapper(out, encoding=encoding, newline='\r\n') as stream:
+        for line in _iter_lines(font):
+            stream.write(line)
+            stream.write('\n')
+        stream.flush()
+        return out.getvalue()

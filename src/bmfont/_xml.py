@@ -1,6 +1,7 @@
 """Read and write AngelCode BMFont XML descriptors."""
 
 import re
+from codecs import BOM_UTF8, lookup
 from collections.abc import Iterator
 from contextlib import AbstractContextManager
 from xml.etree import ElementTree as ET
@@ -85,8 +86,9 @@ def _string(value: str, field: str) -> str:
     return value
 
 
-def encode(font: Font) -> bytes:
+def encode(font: Font, encoding: str) -> bytes:
     """Emit the complete descriptor with derived counts and sequential page IDs."""
+    encoding = lookup(encoding).name
     root = ET.Element('font')
     ET.SubElement(root, 'info', _records.info_attrs(font.info, _string))
     ET.SubElement(root, 'common', _records.common_attrs(font))
@@ -101,4 +103,7 @@ def encode(font: Font) -> bytes:
         for attrs in _records.iter_kernings(font):
             ET.SubElement(kernings, 'kerning', attrs)
     ET.indent(root)
-    return ET.tostring(root, encoding='utf-8', xml_declaration=True)
+    if encoding == 'utf-8-sig':
+        # The BOM is separate from the encoding name in the XML declaration.
+        return BOM_UTF8 + ET.tostring(root, encoding='utf-8', xml_declaration=True)
+    return ET.tostring(root, encoding=encoding, xml_declaration=True)

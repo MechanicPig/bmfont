@@ -150,10 +150,10 @@ font.validate()
 
 | 调用 | 输入 | 返回值 |
 |---|---|---|
-| `bmfont.load(fp, *, fmt=None)` | 可读二进制流 `io.Reader[bytes]` | `Font` |
-| `bmfont.loads(data, *, fmt=None)` | `bytes`，文本和 XML 也接受已解码的 `str` | `Font` |
-| `bmfont.dump(font, fp, *, fmt='xml')` | 字体和可写二进制流 `io.Writer[bytes]` | `None` |
-| `bmfont.dumps(font, *, fmt='xml')` | 字体 | `bytes` |
+| `bmfont.load(fp, *, fmt=None, encoding=None)` | 可读二进制流 `io.Reader[bytes]` | `Font` |
+| `bmfont.loads(data, *, fmt=None, encoding=None)` | `bytes`，文本和 XML 也接受已解码的 `str` | `Font` |
+| `bmfont.dump(font, fp, *, fmt='xml', encoding='utf-8')` | 字体和可写二进制流 `io.Writer[bytes]` | `None` |
+| `bmfont.dumps(font, *, fmt='xml', encoding='utf-8')` | 字体 | `bytes` |
 
 字体、数据和流按位置传入。`load()` 调用一次 `fp.read()`，`dump()` 调用一次 `fp.write(data)`。调用方应提供能从当前位置读到末尾或完整写入数据的流。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。
 
@@ -176,15 +176,23 @@ xml = bmfont.dumps(bmfont.loads(text), fmt='xml')
 assert bmfont.loads(xml) == edited
 ```
 
+### 字符编码
+
+默认按 UTF-8 读写文本和二进制中的名称，XML 读取由标准库 `ElementTree` 处理编码声明。知道文件使用其他编码时，传入 `encoding`。库不会根据系统区域设置、`FontInfo.charset` 或字形内容猜测编码。同一串字节可能在多种编码下都有效。
+
+- 文本和 XML 的 `encoding` 作用于整份描述文件。读取时显式指定的编码优先于 XML 声明。对已解码的 `str` 再指定编码会触发 `TypeError`。读取 GBK 等 `ElementTree` 不能直接处理的多字节编码时，即使 XML 有声明也要指定编码。
+- 二进制的 `encoding` 只作用于字体名和页名。编码必须将 NUL 编为单个零字节，例如 UTF-8 或 GBK。UTF-16 和带签名的 `utf-8-sig` 不适用。
+- `encoding` 不改变字符 ID、`FontInfo.charset` 或磁盘上的文件名。生成器写入的页名和实际贴图名若有差异，仍需由调用方核对。
+
 ### 读取规则
 
 三种格式都拒绝重复字符 ID 和重复字偶。读取时保留模型可以表达的布局错误，例如越界的字形页号。需要立即检查时调用 `font.validate()`，也可以修复后再校验。
 
 #### 文本和 XML
 
-[文本格式](../src/bmfont/_text.py)按 UTF-8 读取，接受可选的 BOM、空行和 CRLF、LF、CR 换行。其他编码的文件可以自行解码后将 `str` 传给 `loads()`。每行一条记录，顺序为 `info`、`common`、零条或多条 `page`、`chars`、零条或多条 `char`。如有字偶调整，在末尾添加 `kernings` 和对应的 `kerning` 记录。字段之间可用空格或制表符对齐，双引号内的空格、等号和反斜杠按原值读取。错误中的行号从 1 开始，包含空行。
+[文本格式](../src/bmfont/_text.py)接受可选的 UTF-8 BOM、空行和 CRLF、LF、CR 换行。每行一条记录，顺序为 `info`、`common`、零条或多条 `page`、`chars`、零条或多条 `char`。如有字偶调整，在末尾添加 `kernings` 和对应的 `kerning` 记录。字段之间可用空格或制表符对齐，双引号内的空格、等号和反斜杠按原值读取。错误中的行号从 1 开始，包含空行。
 
-[XML 格式](../src/bmfont/_xml.py)的字节输入由标准库 `ElementTree` 根据 XML 编码解析。根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。错误中的 `char[0]` 表示第一条字形记录。
+[XML 格式](../src/bmfont/_xml.py)的根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。错误中的 `char[0]` 表示第一条字形记录。
 
 两种格式共用[字段映射](#字段映射)。整数使用 ASCII 十进制数字，可带正负号，不接受下划线。布尔值使用 `0` 或 `1`。
 
@@ -205,11 +213,15 @@ binary_font = replace(edited, pages=['sheet0.png', 'sheet1.png'])
 binary = bmfont.dumps(binary_font, fmt='binary')
 assert binary.startswith(b'BMF\x03')
 assert bmfont.loads(binary) == binary_font
+
+localized = replace(edited, pages=['字体0.png', '字体1.png'])
+legacy = bmfont.dumps(localized, fmt='binary', encoding='gbk')
+assert bmfont.loads(legacy, encoding='gbk') == localized
 ```
 
 文件必须包含 `info`、`common`、`pages`、`chars` 四个块，字偶块可省略。未知、重复、缺失或截断的块会触发 `ValueError`。字形和字偶记录分别占 20 和 10 字节，数量从块长度推导。
 
-- 字体名和页名使用 UTF-8，以 NUL 结尾。页名数量须等于 `common.pages`，每个页名编码后的字节数须相同。页号由排列顺序决定。
+- 字体名和页名以 NUL 结尾。页名数量须等于 `common.pages`，每个页名按所选编码转换后的字节数须相同。页号由排列顺序决定。
 - 字符 ID 和字偶两端的 ID 用 32 位无符号整数保存。按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)的缺字约定，`0xFFFFFFFF` 对应模型中的 `-1`。其余 ID 范围为 `0` 至 `0xFFFFFFFE`。
 - `charset` 按[生成器的字符集表](https://svn.code.sf.net/p/bmfont/code/trunk/source/unicode.cpp)在名称和单字节编号间转换。未知编号读为十进制字符串。空字符串和 `'ANSI'` 都写为编号 0，读取 0 时根据 `unicode` 分别返回 `''`（开启）或 `'ANSI'`（关闭）。其他编号保留，即使启用了 Unicode。
 - 字号、绘制偏移、推进距离和字偶调整量使用有符号 16 位整数。行高、基线、页面宽高、页数、矩形坐标及尺寸和高度百分比使用无符号 16 位整数。页索引、超采样等级、边距、间距和描边厚度使用无符号 8 位整数。超出字段范围时，二进制写出会抛出 `ValueError`。
@@ -219,6 +231,6 @@ assert bmfont.loads(binary) == binary_font
 
 写出按当前列表和字典的迭代顺序生成记录，重新计算计数和连续页号，保留零页字体。没有字偶调整时省略 `kernings`。标准字段按值往返，原文空白、注释、属性顺序和数字的拼写不保留。
 
-文本和 XML 使用 UTF-8 输出。文本使用 CRLF 换行，`face`、`charset` 和 `file` 用双引号包围。反斜杠没有转义含义。字段含双引号、回车或换行时，文本写出会抛出 `ValueError`，可改用 XML 保留这些字符。XML 输出带编码声明。三种格式都拒绝 NUL 和孤立的代理码位，XML 还会拒绝其他非法 XML 字符。
+文本使用 CRLF 换行，`face`、`charset` 和 `file` 用双引号包围。反斜杠没有转义含义。字段含双引号、回车或换行时，文本写出会抛出 `ValueError`，可改用 XML 保留这些字符。XML 输出带编码声明，无法直接编码的字符可由 `ElementTree` 写成数字字符引用。三种格式都拒绝 NUL 和孤立的代理码位，XML 还会拒绝其他非法 XML 字符。
 
 `dump()` 在写入前完成 `font.validate()` 和编码。底层 I/O 异常原样传递，已经写出的部分不会回滚。用 `wb` 打开文件会立即截断它，若希望先确认能否编码，可先调用 `dumps()`，再打开目标文件写入。

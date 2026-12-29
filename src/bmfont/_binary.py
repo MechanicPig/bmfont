@@ -3,6 +3,7 @@
 https://www.angelcode.com/products/bmfont/doc/file_format.html
 """
 
+from collections.abc import Iterable
 from enum import IntEnum
 from io import BytesIO
 from struct import Struct, error as StructError
@@ -92,7 +93,38 @@ def _blocks(data: bytes) -> dict[_Block, memoryview[int]]:
     return blocks
 
 
-def _read_info(block: memoryview[int]) -> FontInfo:
+def _check_encoding(encoding: str) -> None:
+    if '\0'.encode(encoding) != b'\0':
+        raise ValueError(f'Binary names require a single NUL byte as terminator, got {encoding!r}')
+
+
+def _check_name_lengths(names: list[bytes]) -> None:
+    if any(len(name) != len(names[0]) for name in names):
+        raise ValueError('Binary page names must have equal encoded byte lengths')
+
+
+def _read_names(block: memoryview[int], count: int, encoding: str) -> list[str]:
+    names = bytes(block).split(b'\0', count)
+    tail = names.pop()
+    if tail or len(names) != count:
+        raise ValueError(f'Expected {count} NUL-terminated names')
+    _check_name_lengths(names)
+    return [name.decode(encoding) for name in names]
+
+
+def _encode_names(names: Iterable[str], encoding: str) -> bytes:
+    encoded: list[bytes] = []
+    for name in names:
+        data = str.encode(name, encoding)
+        if b'\0' in data:
+            raise ValueError(f'NUL in binary name {name!r}')
+        encoded.append(data)
+    _check_name_lengths(encoded)
+    encoded.append(b'')
+    return b'\0'.join(encoded)
+
+
+def _read_info(block: memoryview[int], encoding: str) -> FontInfo:
     if len(block) <= _INFO.size:
         raise ValueError('Incomplete info block')
     size, flags, charset, stretch, aa, top, right, bottom, left, dx, dy, outline = (
@@ -100,12 +132,10 @@ def _read_info(block: memoryview[int]) -> FontInfo:
     )
     if flags & 0x07:
         raise ValueError('Reserved info flags must be zero')
-    face = bytes(block[_INFO.size :])
-    if not face.endswith(b'\0') or b'\0' in face[:-1]:
-        raise ValueError('Expected a single NUL-terminated font name')
+    (face,) = _read_names(block[_INFO.size :], 1, encoding)
     unicode = bool(flags & _UNICODE)
     return FontInfo(
-        face=face[:-1].decode(),
+        face=face,
         size=size,
         bold=bool(flags & _BOLD),
         italic=bool(flags & _ITALIC),
@@ -139,20 +169,6 @@ def _read_common(block: memoryview[int]) -> tuple[FontLayout, int]:
         blue=ChannelContent(blue),
     )
     return layout, count
-
-
-def _check_page_names(names: list[bytes]) -> None:
-    if any(len(name) != len(names[0]) for name in names):
-        raise ValueError('Binary page names must have equal UTF-8 byte lengths')
-
-
-def _read_pages(block: memoryview[int], count: int) -> list[str]:
-    names = bytes(block).split(b'\0', count)
-    tail = names.pop()
-    if tail or len(names) != count:
-        raise ValueError(f'Expected {count} NUL-terminated page names')
-    _check_page_names(names)
-    return [name.decode() for name in names]
 
 
 def _read_id(code: int) -> int:
@@ -194,12 +210,14 @@ def _read_kernings(font: Font, block: memoryview[int]) -> None:
         font.kernings[pair] = amount
 
 
-def decode(data: bytes) -> Font:
+def decode(data: bytes, encoding: str) -> Font:
     """Read a v3 descriptor without validating editable layout values."""
     blocks = _blocks(data)
-    info = _read_info(blocks[_Block.INFO])
+    _check_encoding(encoding)
+    info = _read_info(blocks[_Block.INFO], encoding)
     layout, count = _read_common(blocks[_Block.COMMON])
-    font = Font(info, layout, pages=_read_pages(blocks[_Block.PAGES], count))
+    pages = _read_names(blocks[_Block.PAGES], count, encoding)
+    font = Font(info, layout, pages=pages)
     _read_chars(font, blocks[_Block.CHARS])
     if _Block.KERNINGS in blocks:
         _read_kernings(font, blocks[_Block.KERNINGS])
@@ -217,9 +235,7 @@ def _charset_id(name: str) -> int:
         raise ValueError(f'Unknown binary charset {name!r}') from None
 
 
-def _encode_info(info: FontInfo) -> bytes:
-    if '\0' in info.face:
-        raise ValueError('NUL in info.face')
+def _encode_info(info: FontInfo, encoding: str) -> bytes:
     flags = (
         (_SMOOTH if info.smooth else 0)
         | (_UNICODE if info.unicode else 0)
@@ -240,7 +256,7 @@ def _encode_info(info: FontInfo) -> bytes:
         )
     except StructError as error:
         raise ValueError(f'Invalid binary info: {error}') from error
-    return fields + info.face.encode() + b'\0'
+    return fields + _encode_names((info.face,), encoding)
 
 
 def _encode_common(font: Font) -> bytes:
@@ -262,32 +278,22 @@ def _encode_common(font: Font) -> bytes:
         raise ValueError(f'Invalid binary common block: {error}') from error
 
 
-def _encode_pages(pages: list[str]) -> bytes:
-    names: list[bytes] = []
-    for i, name in enumerate(pages):
-        if '\0' in name:
-            raise ValueError(f'NUL in pages[{i}]')
-        names.append(name.encode())
-    _check_page_names(names)
-    names.append(b'')
-    return b'\0'.join(names)
-
-
 def _write_id(code: int) -> int:
     if code == _MISSING_ID:
         raise ValueError('Use -1 for the reserved missing character ID 0xFFFFFFFF')
     return _MISSING_ID if code == -1 else code
 
 
-def encode(font: Font) -> bytes:
+def encode(font: Font, encoding: str) -> bytes:
     """Write canonical v3 blocks without truncating out-of-range model values."""
+    _check_encoding(encoding)
     out = BytesIO()
     out.write(MAGIC)
     out.write(bytes([_VERSION]))
     for tag, block in (
-        (_Block.INFO, _encode_info(font.info)),
+        (_Block.INFO, _encode_info(font.info, encoding)),
         (_Block.COMMON, _encode_common(font)),
-        (_Block.PAGES, _encode_pages(font.pages)),
+        (_Block.PAGES, _encode_names(font.pages, encoding)),
     ):
         out.write(_HEADER.pack(tag, len(block)))
         out.write(block)
