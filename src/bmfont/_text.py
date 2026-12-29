@@ -20,7 +20,7 @@ from ._attrs import (
     read_page,
 )
 from ._records import add_char, add_kerning, add_page
-from .model import FontData, Glyph
+from .model import Font, Glyph
 
 _FIELD = re.compile(r'(\w+)[ \t]*=[ \t]*("[^"]*"|[^ \t"=]+)(?:[ \t]+|$)', re.ASCII)
 _UNQUOTABLE = re.compile(r'["\r\n\0\ud800-\udfff]')
@@ -63,7 +63,7 @@ def _header[T](rows: _Rows, expected: str, parse: Callable[[dict[str, str]], T])
         return parse(attrs)
 
 
-def decode[F: FontData](cls: type[F], data: bytes | str) -> F:
+def decode(data: bytes | str) -> Font:
     """Read the two headers, pages, characters and optional kerning pairs in order."""
     text = data.decode('utf-8-sig') if isinstance(data, bytes) else data
     rows = _iter_rows(text)
@@ -93,7 +93,7 @@ def decode[F: FontData](cls: type[F], data: bytes | str) -> F:
                     raise ValueError(f'Unexpected record in {section} section')
     if section == 'pages':
         raise ValueError('Missing chars record')
-    return cls(info, layout, pages=pages, chars=chars, kernings=kernings)
+    return Font(info, layout, pages=pages, chars=chars, kernings=kernings)
 
 
 def _quote(value: str, field: str) -> str:
@@ -108,7 +108,7 @@ def _line(tag: str, attrs: dict[str, str]) -> str:
     return f'{tag} {fields}\r\n'
 
 
-def _iter_lines(font: FontData) -> Iterator[str]:
+def _iter_lines(font: Font) -> Iterator[str]:
     yield _line('info', info_attrs(font.info, _quote))
     yield _line('common', common_attrs(font.layout, len(font.pages)))
     for page_id, filename in enumerate(font.pages):
@@ -122,7 +122,7 @@ def _iter_lines(font: FontData) -> Iterator[str]:
             yield _line('kerning', kerning_attrs(pair, amount))
 
 
-def encode(font: FontData, encoding: str) -> bytes:
+def encode(font: Font, encoding: str) -> bytes:
     """Use a single encoder across records, including for encodings with a BOM."""
     out = BytesIO()
     out.writelines(iterencode(_iter_lines(font), encoding))

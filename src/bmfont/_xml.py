@@ -21,7 +21,7 @@ from ._attrs import (
     read_page,
 )
 from ._records import add_char, add_kerning, add_page
-from .model import FontData, Glyph
+from .model import Font, Glyph
 
 _INVALID_XML = re.compile(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
 
@@ -67,7 +67,7 @@ def _iter_records(section: ET.Element, tag: str) -> Iterator[ET.Element]:
         yield node
 
 
-def decode[F: FontData](cls: type[F], data: bytes | str) -> F:
+def decode(data: bytes | str) -> Font:
     """Read the declared values without forcing a possibly broken layout to validate."""
     try:
         root = ET.fromstring(data)
@@ -96,7 +96,7 @@ def decode[F: FontData](cls: type[F], data: bytes | str) -> F:
             with _node_attrs(node, i) as attrs:
                 pair, amount = read_kerning(attrs)
                 add_kerning(kernings, pair, amount)
-    return cls(info, layout, pages=pages, chars=chars, kernings=kernings)
+    return Font(info, layout, pages=pages, chars=chars, kernings=kernings)
 
 
 def _string(value: str, field: str) -> str:
@@ -106,7 +106,7 @@ def _string(value: str, field: str) -> str:
     return value
 
 
-def encode(font: FontData, encoding: str) -> bytes:
+def encode(font: Font, encoding: str) -> bytes:
     """Emit the complete descriptor with derived counts and sequential page IDs."""
     encoding = lookup(encoding).name
     root = ET.Element('font')

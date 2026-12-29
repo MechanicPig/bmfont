@@ -9,7 +9,7 @@ from io import BytesIO
 from struct import Struct, error as StructError
 
 from ._records import add_char, add_kerning
-from .model import Channel, ChannelContent, FontData, FontInfo, FontLayout, Glyph
+from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Glyph
 
 MAGIC = b'BMF'
 _VERSION = 3
@@ -218,7 +218,7 @@ def _read_kernings(block: memoryview[int]) -> dict[tuple[int, int], int]:
     return kernings
 
 
-def decode[F: FontData](cls: type[F], data: bytes, encoding: str) -> F:
+def decode(data: bytes, encoding: str) -> Font:
     """Read a v3 descriptor without validating editable layout values."""
     blocks = _blocks(data)
     _check_encoding(encoding)
@@ -227,7 +227,7 @@ def decode[F: FontData](cls: type[F], data: bytes, encoding: str) -> F:
     pages = _read_names(blocks[_Block.PAGES], count, encoding)
     chars = _read_chars(blocks[_Block.CHARS])
     kernings = _read_kernings(blocks[_Block.KERNINGS]) if _Block.KERNINGS in blocks else {}
-    return cls(info, layout, pages=pages, chars=chars, kernings=kernings)
+    return Font(info, layout, pages=pages, chars=chars, kernings=kernings)
 
 
 def _charset_id(name: str) -> int:
@@ -315,7 +315,7 @@ def _block_header(kind: _Block, size: int) -> bytes:
         raise
 
 
-def encode(font: FontData, encoding: str) -> bytes:
+def encode(font: Font, encoding: str) -> bytes:
     """Write canonical v3 blocks without truncating out-of-range model values."""
     _check_encoding(encoding)
     out = BytesIO()

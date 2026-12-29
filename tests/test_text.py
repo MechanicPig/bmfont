@@ -23,7 +23,7 @@ _TEXT = (
 
 
 def test_text_records_and_quoted_fields() -> None:
-    font = bmfont.Font.from_string(_TEXT)
+    font = bmfont.loads(_TEXT)
     assert font.info.face == '雪 & Rock = 2'
     assert font.info.charset == ''
     assert font.info.size == -24
@@ -37,14 +37,14 @@ def test_text_records_and_quoted_fields() -> None:
     assert font.chars[-1].y_offset == -1
     assert list(font.kernings.items()) == [((131072, -1), -2), ((-1, 131072), 0)]
 
-    data = font.to_bytes(fmt='text')
+    data = bmfont.dumps(font, fmt='text')
     lines = data.decode().splitlines()
     assert lines[0].startswith('info face="雪 & Rock = 2" ')
     assert 'charset=""' in lines[0]
     assert r'file="textures\new page=二.png"' in lines[3]
     assert lines[4] == 'chars count=2'
     assert lines[7] == 'kernings count=2'
-    assert bmfont.Font.from_bytes(data) == font
+    assert bmfont.loads(data) == font
 
 
 @pytest.mark.parametrize('newline', ['\r', '\n', '\r\n'])
@@ -52,49 +52,49 @@ def test_bom_blank_lines_column_alignment_and_no_final_newline(newline: str) -> 
     text = _TEXT.replace('x=0 y=1', 'y=1    x=0').replace('size=-24', 'size = -24')
     text = text.replace('id=131072 ', 'id=131072    \t').replace('xadvance=9', 'xadvance=+9')
     text = newline * 2 + text.rstrip().replace('\n', newline)
-    expected = bmfont.Font.from_string(_TEXT)
-    assert bmfont.Font.from_bytes(text.encode('utf-8-sig')) == expected
-    assert bmfont.Font.from_string('\ufeff' + text) == expected
+    expected = bmfont.loads(_TEXT)
+    assert bmfont.loads(text.encode('utf-8-sig')) == expected
+    assert bmfont.loads('\ufeff' + text) == expected
 
 
 def test_decoded_legacy_text_can_be_converted_to_utf8() -> None:
     text = _TEXT.replace('雪', 'É').replace('二', '2').replace('charset=""', 'charset="ANSI"')
     data = text.encode('cp1252')
     with pytest.raises(ValueError):
-        bmfont.Font.from_bytes(data)
-    font = bmfont.Font.from_bytes(data, encoding='cp1252')
-    assert bmfont.Font.from_string(data.decode('cp1252')) == font
+        bmfont.loads(data)
+    font = bmfont.loads(data, encoding='cp1252')
+    assert bmfont.loads(data.decode('cp1252')) == font
     assert font.info.charset == 'ANSI'
-    assert font.to_bytes(fmt='text').decode().startswith('info face="É & Rock = 2" ')
+    assert bmfont.dumps(font, fmt='text').decode().startswith('info face="É & Rock = 2" ')
 
 
 def test_counts_are_advisory_and_missing_outline_defaults_to_zero() -> None:
     text = (
         _TEXT.replace(' outline=1', '').replace('count=2', 'count=0').replace('pages=2', 'pages=9')
     )
-    font = bmfont.Font.from_string(text)
+    font = bmfont.loads(text)
     assert font.info.outline == 0
     assert len(font.pages) == len(font.chars) == len(font.kernings) == 2
     del font.chars[-1]
     font.kernings.clear()
-    data = font.to_bytes(fmt='text')
+    data = bmfont.dumps(font, fmt='text')
     assert b'outline=0' in data
     assert b'pages=2' in data
     assert b'chars count=1' in data
     assert b'kerning' not in data
-    assert bmfont.Font.from_bytes(data) == font
+    assert bmfont.loads(data) == font
 
 
 def test_page_reference_can_be_repaired_before_writing() -> None:
-    font = bmfont.Font.from_string(_TEXT.replace('page=1', 'page=9'))
+    font = bmfont.loads(_TEXT.replace('page=1', 'page=9'))
     stream = BytesIO()
     with pytest.raises(ValueError, match='page=9'):
-        font.write(stream, fmt='text')
+        bmfont.dump(font, stream, fmt='text')
     assert not stream.getvalue()
     font.chars[131072].page = 1
-    font.write(stream, fmt='text')
+    bmfont.dump(font, stream, fmt='text')
     stream.seek(0)
-    assert bmfont.Font.read(stream, fmt='text') == font
+    assert bmfont.load(stream, fmt='text') == font
 
 
 @pytest.mark.parametrize(
@@ -135,20 +135,20 @@ def test_page_reference_can_be_repaired_before_writing() -> None:
 )
 def test_malformed_text_reports_the_source_line(before: str, after: str, message: str) -> None:
     with pytest.raises(ValueError, match=message):
-        bmfont.Font.from_string(_TEXT.replace(before, after, 1))
+        bmfont.loads(_TEXT.replace(before, after, 1))
 
 
 @pytest.mark.parametrize('text', ['', 'info', _TEXT.partition('chars count=')[0]])
 def test_incomplete_descriptor(text: str) -> None:
     with pytest.raises(ValueError):
-        bmfont.Font.from_string(text, fmt='text')
+        bmfont.loads(text, fmt='text')
 
 
 @pytest.mark.parametrize('bad', ['"', '\r', '\n', '\0', '\ud800'])
 def test_unrepresentable_names_fail_before_writing(bad: str) -> None:
-    font = bmfont.Font.from_string(_TEXT)
+    font = bmfont.loads(_TEXT)
     font.pages[1] += bad
     stream = BytesIO(b'unchanged')
     with pytest.raises(ValueError, match=r'page\[1\]\.file'):
-        font.write(stream, fmt='text')
+        bmfont.dump(font, stream, fmt='text')
     assert stream.getvalue() == b'unchanged'

@@ -1,10 +1,7 @@
-"""Editable AngelCode BMFont descriptors and their component models."""
+"""The standard sections of an AngelCode BMFont descriptor, independent of its encoding."""
 
 from dataclasses import KW_ONLY, dataclass, field
 from enum import Enum, Flag
-from typing import Literal
-
-type Format = Literal['xml', 'text', 'binary']
 
 
 class Channel(Flag):
@@ -145,8 +142,12 @@ class Glyph:
 
 
 @dataclass
-class FontData:
-    """Descriptor fields and consistency checks shared by all formats."""
+class Font:
+    """One editable descriptor. Page numbers are indices into the filename list.
+
+    Editing the list does not update glyph references. Character IDs and kerning
+    pairs are dictionary keys. Supplied containers are retained by reference.
+    """
 
     info: FontInfo
     layout: FontLayout

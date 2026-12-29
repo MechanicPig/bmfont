@@ -1,8 +1,8 @@
 """XML compatibility, stream handling and conversion between descriptor formats."""
 
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from enum import Enum
-from io import BytesIO
+from io import BytesIO, StringIO
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
@@ -34,7 +34,7 @@ _XML = """<?xml version="1.0" encoding="UTF-8"?>
 
 
 def test_decode_all_sections_and_preserve_record_order() -> None:
-    font = bmfont.Font.from_string(_XML)
+    font = bmfont.loads(_XML)
     assert font.info == bmfont.FontInfo(
         '雪 & 山',
         -32,
@@ -75,35 +75,35 @@ def test_decode_all_sections_and_preserve_record_order() -> None:
 
 
 def test_missing_outline_reads_as_zero_and_is_written_explicitly() -> None:
-    font = bmfont.Font.from_string(_XML.replace(' outline="2"', ''))
+    font = bmfont.loads(_XML.replace(' outline="2"', ''))
     assert font.info.outline == 0
-    data = font.to_bytes()
+    data = bmfont.dumps(font)
     info = ET.fromstring(data).find('info')
     assert info is not None and info.get('outline') == '0'
-    assert bmfont.Font.from_bytes(data) == font
+    assert bmfont.loads(data) == font
 
 
 def test_output_has_standard_element_and_attribute_names_and_values() -> None:
-    font = bmfont.Font.from_string(_XML)
-    data = font.to_bytes()
+    font = bmfont.loads(_XML)
+    data = bmfont.dumps(font)
     assert '雪 &amp; 山' in data.decode('utf-8')
     actual = ET.fromstring(data)
     expected = ET.fromstring(_XML)
     for node, ref in zip(actual.iter(), expected.iter(), strict=True):
         assert node.tag == ref.tag
         assert node.attrib == ref.attrib
-    assert bmfont.Font.from_bytes(data) == font
+    assert bmfont.loads(data) == font
 
 
 def test_integer_subclasses_roundtrip_as_decimal_values() -> None:
     class Size(int, Enum):
         LARGE = 32
 
-    font = bmfont.Font.from_string(_XML)
+    font = bmfont.loads(_XML)
     font.info.size = Size.LARGE
     font.info.padding = (True, 2, 3, 4)
     font.chars[-1].x = False
-    assert bmfont.Font.from_bytes(font.to_bytes()) == font
+    assert bmfont.loads(bmfont.dumps(font)) == font
 
 
 @pytest.mark.parametrize('fmt', ['xml', 'text', 'binary'])
@@ -117,12 +117,12 @@ def test_string_fields_use_the_value_instead_of_display_text(fmt: bmfont.Format)
         def __str__(self) -> str:
             return '<display "label">'
 
-    font = bmfont.Font.from_string(_XML)
+    font = bmfont.loads(_XML)
     font.info.face = Name.FACE
     font.info.unicode = False
     font.info.charset = Name.CHARSET
     font.pages = [Name.PAGE, Label('other.png')]
-    result = bmfont.Font.from_bytes(font.to_bytes(fmt=fmt))
+    result = bmfont.loads(bmfont.dumps(font, fmt=fmt))
     assert result.info.face == 'Snow'
     assert result.info.charset == 'ANSI'
     assert result.pages == ['cover.png', 'other.png']
@@ -130,83 +130,81 @@ def test_string_fields_use_the_value_instead_of_display_text(fmt: bmfont.Format)
 
 def test_encoded_and_decoded_inputs_respect_their_own_encoding() -> None:
     xml = _XML.replace('UTF-8', 'UTF-16')
-    expected = bmfont.Font.from_string(_XML)
-    assert bmfont.Font.from_bytes(xml.encode('utf-16')) == expected
-    assert bmfont.Font.from_string(xml) == expected
-    assert bmfont.Font.from_bytes(_XML.encode('utf-8-sig')) == expected
+    expected = bmfont.loads(_XML)
+    assert bmfont.loads(xml.encode('utf-16')) == expected
+    assert bmfont.loads(xml) == expected
+    assert bmfont.loads(_XML.encode('utf-8-sig')) == expected
 
 
 @pytest.mark.parametrize('fmt', ['xml', 'text', 'binary'])
 def test_explicit_encoding_applies_to_names_without_changing_charset(fmt: bmfont.Format) -> None:
-    font = bmfont.Font.from_string(_XML)
+    font = bmfont.loads(_XML)
     font.pages = ['字体0.png', '字体1.png']
     stream = BytesIO()
-    font.write(stream, fmt=fmt, encoding='gbk')
+    bmfont.dump(font, stream, fmt=fmt, encoding='gbk')
     data = stream.getvalue()
     assert '雪'.encode('gbk') in data
     assert '字体1.png'.encode('gbk') in data
-    assert bmfont.Font.from_bytes(data, fmt=fmt, encoding='gbk') == font
+    assert bmfont.loads(data, fmt=fmt, encoding='gbk') == font
     stream.seek(0)
-    assert bmfont.Font.read(stream, encoding='gbk') == font
-    assert font.to_bytes(fmt=fmt, encoding='gbk') == data
+    assert bmfont.load(stream, encoding='gbk') == font
+    assert bmfont.dumps(font, fmt=fmt, encoding='gbk') == data
 
 
 @pytest.mark.parametrize('fmt', ['xml', 'text'])
 @pytest.mark.parametrize('encoding', ['utf-8-sig', 'utf-16'])
 def test_bom_occurs_only_at_the_start(fmt: bmfont.Format, encoding: str) -> None:
-    font = bmfont.Font.from_string(_XML)
-    data = font.to_bytes(fmt=fmt, encoding=encoding)
+    font = bmfont.loads(_XML)
+    data = bmfont.dumps(font, fmt=fmt, encoding=encoding)
     bom = ''.encode(encoding)
     assert data.startswith(bom)
     assert data.count(bom) == 1
-    assert bmfont.Font.from_bytes(data, encoding=encoding) == font
+    assert bmfont.loads(data, encoding=encoding) == font
     if fmt == 'xml' or encoding == 'utf-8-sig':
-        assert bmfont.Font.from_bytes(data) == font
+        assert bmfont.loads(data) == font
 
 
 def test_encoding_overrides_xml_declaration_for_bytes_only() -> None:
-    assert bmfont.Font.from_bytes(_XML.encode('gbk'), encoding='gbk') == bmfont.Font.from_string(
-        _XML
-    )
+    assert bmfont.loads(_XML.encode('gbk'), encoding='gbk') == bmfont.loads(_XML)
     with pytest.raises(TypeError, match='encoding'):
-        bmfont.Font.from_string(_XML, encoding='gbk')  # pyright: ignore[reportCallIssue]
+        bmfont.loads(_XML, encoding='gbk')  # pyright: ignore[reportCallIssue, reportArgumentType]
 
 
 @pytest.mark.parametrize('fmt', ['text', 'binary'])
 def test_unencodable_name_leaves_stream_unchanged(fmt: bmfont.Format) -> None:
-    font = bmfont.Font.from_string(_XML)
+    font = bmfont.loads(_XML)
     font.info.face = 'Example'
     font.pages = ['a.png', '雪.png']
     target = BytesIO(b'unchanged')
     with pytest.raises(UnicodeEncodeError):
-        font.write(target, fmt=fmt, encoding='ascii')
+        bmfont.dump(font, target, fmt=fmt, encoding='ascii')
     assert target.getvalue() == b'unchanged'
 
 
 def test_edit_and_roundtrip_inside_a_zip_stream() -> None:
     buffer = BytesIO()
-    font = bmfont.Font.from_string(_XML)
+    font = bmfont.loads(_XML)
     font.info.face = 'A "face" <&> 𠀀'
     font.info.unicode = False
     font.info.charset = 'ANSI'
     font.pages[1] = 'sheet\t&\n"name".png'
     font.chars[131072].x_advance = 14
     with ZipFile(buffer, 'w') as archive, archive.open('font.fnt', 'w') as stream:
-        assert font.write(stream) is None
+        assert bmfont.dump(font, stream) is None
         assert not stream.closed
     with ZipFile(buffer) as archive, archive.open('font.fnt') as stream:
-        assert bmfont.Font.read(stream) == font
+        assert bmfont.load(stream) == font
         assert not stream.closed
 
 
 def test_counts_are_derived_from_actual_records() -> None:
     xml = _XML.replace('pages="2"', 'pages="0"').replace('count="2"', 'count="1"')
-    font = bmfont.Font.from_string(xml)
+    font = bmfont.loads(xml)
     assert len(font.pages) == len(font.chars) == len(font.kernings) == 2
     font.pages.append('another.png')
     del font.chars[-1]
     font.kernings.clear()
-    root = ET.fromstring(font.to_bytes())
+    root = ET.fromstring(bmfont.dumps(font))
     assert root[1].get('pages') == '3'
     assert [node.get('id') for node in root.findall('pages/page')] == ['0', '1', '2']
     assert root[3].get('count') == '1'
@@ -215,97 +213,96 @@ def test_counts_are_derived_from_actual_records() -> None:
 
 @pytest.mark.parametrize('fmt', ['xml', 'text', 'binary'])
 def test_distinct_pages_can_reference_the_same_file(fmt: bmfont.Format) -> None:
-    font = replace(bmfont.Font.from_string(_XML), pages=['sheet.png', 'sheet.png'])
-    assert bmfont.Font.from_bytes(font.to_bytes(fmt=fmt)) == font
+    font = replace(bmfont.loads(_XML), pages=['sheet.png', 'sheet.png'])
+    assert bmfont.loads(bmfont.dumps(font, fmt=fmt)) == font
 
 
 @pytest.mark.parametrize('fmt', ['xml', 'text', 'binary'])
 def test_empty_descriptor_roundtrips_without_implicit_pages(fmt: bmfont.Format) -> None:
-    font = bmfont.Font.from_string(_XML)
+    font = bmfont.loads(_XML)
     font.pages.clear()
     font.chars.clear()
     font.kernings.clear()
     font.layout.page_width = font.layout.page_height = 0
-    assert bmfont.Font.from_bytes(font.to_bytes(fmt=fmt)) == font
+    assert bmfont.loads(bmfont.dumps(font, fmt=fmt)) == font
 
 
 def test_convert_between_xml_and_text() -> None:
-    font = bmfont.Font.from_string(_XML, fmt='xml')
-    text = font.to_bytes(fmt='text')
+    font = bmfont.loads(_XML, fmt='xml')
+    text = bmfont.dumps(font, fmt='text')
     assert text.startswith('info face="雪 & 山"'.encode())
     assert b'file="two & three.png"' in text
     with ZipFile(BytesIO(), 'w') as archive:
         with archive.open('font.fnt', 'w') as stream:
-            font.write(stream, fmt='text')
+            bmfont.dump(font, stream, fmt='text')
         with archive.open('font.fnt') as stream:
-            converted = bmfont.Font.read(stream)
+            converted = bmfont.load(stream)
             assert not stream.closed
     assert converted == font
     assert list(converted.chars) == list(font.chars)
     assert list(converted.kernings) == list(font.kernings)
-    assert converted.to_bytes() == font.to_bytes(fmt='xml')
+    assert bmfont.dumps(converted) == bmfont.dumps(font, fmt='xml')
 
 
 @pytest.mark.parametrize('fmt', ['xml', 'text', 'binary'])
-def test_subclass_receives_the_complete_descriptor(fmt: bmfont.Format) -> None:
-    @dataclass
-    class CustomFont(bmfont.Font):
-        counts: tuple[int, int, int] = field(init=False)
-
-        def __post_init__(self) -> None:
-            self.counts = len(self.pages), len(self.chars), len(self.kernings)
-
+def test_stream_and_memory_interfaces_agree(fmt: bmfont.Format) -> None:
     font = replace(
-        bmfont.Font.from_string(_XML),
+        bmfont.loads(_XML),
         pages=['a.png', 'b.png', 'c.png'],
         kernings={(-1, 131072): -3},
     )
-    data = font.to_bytes(fmt=fmt)
-    parsed = CustomFont.from_bytes(data)
-    assert isinstance(parsed, CustomFont)
-    assert parsed.counts == (3, 2, 1)
-    assert parsed.to_bytes(fmt=fmt) == data
-    assert CustomFont.read(BytesIO(data)) == parsed
+    data = bmfont.dumps(font, fmt=fmt)
+    stream = BytesIO()
+    bmfont.dump(font, stream, fmt=fmt)
+    assert stream.getvalue() == data
+    stream.seek(0)
+    assert bmfont.load(stream) == bmfont.loads(data) == font
     if fmt != 'binary':
-        assert CustomFont.from_string(data.decode()) == parsed
+        assert bmfont.loads(data.decode(), fmt=fmt) == font
 
 
-def test_write_applies_subclass_validation_after_editing() -> None:
+def test_dump_applies_subclass_validation_before_writing() -> None:
     class SinglePageFont(bmfont.Font):
         def validate(self) -> None:
             super().validate()
             if len(self.pages) != 1:
                 raise ValueError('Expected one page')
 
-    font = SinglePageFont.from_string(_XML)
+    source = bmfont.loads(_XML)
+    font = SinglePageFont(source.info, source.layout, pages=source.pages)
+    target = BytesIO()
     with pytest.raises(ValueError, match='Expected one page'):
-        font.to_bytes()
+        bmfont.dump(font, target)
+    assert not target.getvalue()
     font.pages.pop()
-    font.chars[131072].page = 0
-    assert SinglePageFont.from_bytes(font.to_bytes()) == font
+    bmfont.dump(font, target)
+    assert bmfont.loads(target.getvalue()).pages == font.pages
 
 
-def test_bytes_and_string_constructors_reject_the_wrong_input_type() -> None:
+def test_load_requires_a_binary_stream() -> None:
     with pytest.raises(TypeError, match='bytes'):
-        bmfont.Font.from_bytes(_XML)  # pyright: ignore[reportArgumentType]
-    with pytest.raises(TypeError, match='str'):
-        bmfont.Font.from_string(_XML.encode())  # pyright: ignore[reportArgumentType]
+        bmfont.load(StringIO(_XML))  # pyright: ignore[reportArgumentType]
+
+
+def test_loads_requires_bytes_or_string() -> None:
+    with pytest.raises(TypeError, match='bytes or str'):
+        bmfont.loads(BytesIO(_XML.encode()))  # pyright: ignore[reportCallIssue, reportArgumentType]
 
 
 def test_explicit_format_disables_detection() -> None:
-    text = bmfont.Font.from_string(_XML).to_bytes(fmt='text')
+    text = bmfont.dumps(bmfont.loads(_XML), fmt='text')
     with pytest.raises(ValueError):
-        bmfont.Font.from_bytes(text, fmt='xml')
+        bmfont.loads(text, fmt='xml')
     with pytest.raises(ValueError):
-        bmfont.Font.from_string(_XML, fmt='text')
+        bmfont.loads(_XML, fmt='text')
 
 
 def test_unknown_format_fails_without_writing() -> None:
     with pytest.raises(ValueError, match='other'):
-        bmfont.Font.from_string(_XML, fmt='other')  # pyright: ignore[reportArgumentType]
+        bmfont.loads(_XML, fmt='other')  # pyright: ignore[reportCallIssue, reportArgumentType]
     stream = BytesIO()
     with pytest.raises(ValueError, match='other'):
-        bmfont.Font.from_string(_XML).write(stream, fmt='other')  # pyright: ignore[reportArgumentType]
+        bmfont.dump(bmfont.loads(_XML), stream, fmt='other')  # pyright: ignore[reportArgumentType]
     assert not stream.getvalue()
 
 
@@ -313,13 +310,13 @@ def test_streams_start_at_their_current_positions_and_remain_open_on_error() -> 
     prefix = b'header'
     stream = BytesIO()
     stream.write(prefix)
-    font = bmfont.Font.from_string(_XML)
-    font.write(stream)
-    assert stream.getvalue() == prefix + font.to_bytes()
+    font = bmfont.loads(_XML)
+    bmfont.dump(font, stream)
+    assert stream.getvalue() == prefix + bmfont.dumps(font)
     stream.seek(len(prefix))
-    assert bmfont.Font.read(stream) == font
+    assert bmfont.load(stream) == font
     with pytest.raises(ValueError):
-        bmfont.Font.read(stream)
+        bmfont.load(stream)
     assert not stream.closed
 
 
@@ -368,7 +365,7 @@ def test_streams_start_at_their_current_positions_and_remain_open_on_error() -> 
 )
 def test_rejects_ambiguous_or_malformed_records(before: str, after: str, message: str) -> None:
     with pytest.raises(ValueError, match=message):
-        bmfont.Font.from_string(_XML.replace(before, after, 1))
+        bmfont.loads(_XML.replace(before, after, 1))
 
 
 @pytest.mark.parametrize('tag', ['info', 'common', 'pages', 'chars'])
@@ -378,7 +375,7 @@ def test_missing_section_reports_its_name(tag: str) -> None:
     assert node is not None
     root.remove(node)
     with pytest.raises(ValueError, match=tag):
-        bmfont.Font.from_bytes(ET.tostring(root))
+        bmfont.loads(ET.tostring(root))
 
 
 @pytest.mark.parametrize(
@@ -386,34 +383,34 @@ def test_missing_section_reports_its_name(tag: str) -> None:
 )
 def test_bad_document_raises_value_error(data: bytes) -> None:
     with pytest.raises(ValueError):
-        bmfont.Font.from_bytes(data)
+        bmfont.loads(data)
 
 
 def test_baseline_can_exceed_the_line_advance() -> None:
-    font = bmfont.Font.from_string(_XML.replace('base="28"', 'base="40"'))
+    font = bmfont.loads(_XML.replace('base="28"', 'base="40"'))
     assert font.layout.validate() is None
-    assert bmfont.Font.from_bytes(font.to_bytes()).layout.baseline == 40
+    assert bmfont.loads(bmfont.dumps(font)).layout.baseline == 40
 
 
 def test_reads_invalid_layout_for_repair_and_checks_before_writing() -> None:
-    font = bmfont.Font.from_string(_XML.replace('page="1"', 'page="9"'))
+    font = bmfont.loads(_XML.replace('page="1"', 'page="9"'))
     target = BytesIO(b'unchanged')
     with pytest.raises(ValueError, match='page=9') as exc:
-        font.write(target)
+        bmfont.dump(font, target)
     assert 'chars[131072]' in exc.value.__notes__
     assert target.getvalue() == b'unchanged'
     font.chars[131072].page = 1
-    font.write(target)
-    assert bmfont.Font.from_bytes(target.getvalue()) == font
+    bmfont.dump(font, target)
+    assert bmfont.loads(target.getvalue()) == font
 
 
 @pytest.mark.parametrize('bad', ['\0', '\ud800', '\ufffe'])
 def test_rejects_invalid_xml_characters_before_writing(bad: str) -> None:
-    font = bmfont.Font.from_string(_XML)
+    font = bmfont.loads(_XML)
     font.pages[1] += bad
     target = BytesIO()
     with pytest.raises(ValueError, match=r'page\[1\].file'):
-        font.write(target)
+        bmfont.dump(font, target)
     assert not target.getvalue()
 
 
@@ -427,6 +424,6 @@ def test_io_errors_propagate() -> None:
 
     stream = BrokenStream()
     with pytest.raises(OSError, match='read error'):
-        bmfont.Font.read(stream)
+        bmfont.load(stream)
     with pytest.raises(OSError, match='write error'):
-        bmfont.Font.from_string(_XML).write(stream)
+        bmfont.dump(bmfont.loads(_XML), stream)
