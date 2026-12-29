@@ -6,10 +6,7 @@ from collections.abc import Iterator
 from contextlib import AbstractContextManager
 from xml.etree import ElementTree as ET
 
-from ._records import (
-    add_char,
-    add_kerning,
-    add_page,
+from ._attrs import (
     attributes,
     char_attrs,
     check_count,
@@ -17,9 +14,13 @@ from ._records import (
     info_attrs,
     kerning_attrs,
     page_attrs,
+    read_char,
     read_info,
+    read_kerning,
     read_layout,
+    read_page,
 )
+from ._records import add_char, add_kerning, add_page
 from .model import FontData, Glyph
 
 _INVALID_XML = re.compile(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
@@ -84,14 +85,17 @@ def decode[F: FontData](cls: type[F], data: bytes | str) -> F:
     kernings: dict[tuple[int, int], int] = {}
     for i, node in enumerate(_iter_records(sections['pages'], 'page')):
         with _node_attrs(node, i) as attrs:
-            add_page(pages, attrs)
+            page_id, filename = read_page(attrs)
+            add_page(pages, page_id, filename)
     for i, node in enumerate(_iter_records(sections['chars'], 'char')):
         with _node_attrs(node, i) as attrs:
-            add_char(chars, attrs)
+            code, glyph = read_char(attrs)
+            add_char(chars, code, glyph)
     if 'kernings' in sections:
         for i, node in enumerate(_iter_records(sections['kernings'], 'kerning')):
             with _node_attrs(node, i) as attrs:
-                add_kerning(kernings, attrs)
+                pair, amount = read_kerning(attrs)
+                add_kerning(kernings, pair, amount)
     return cls(info, layout, pages=pages, chars=chars, kernings=kernings)
 
 

@@ -1,0 +1,196 @@
+"""Convert one BMFont text or XML record between string attributes and model values."""
+
+import operator as op
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+
+from .model import Channel, ChannelContent, FontInfo, FontLayout, Glyph
+
+
+def _integer(value: str) -> int:
+    value = value.strip()
+    if not value.isascii() or '_' in value:
+        raise ValueError('expected a decimal integer')
+    return int(value)
+
+
+def _boolean(value: str) -> bool:
+    if value not in ('0', '1'):
+        raise ValueError('expected 0 or 1')
+    return value == '1'
+
+
+def _padding(value: str) -> tuple[int, int, int, int]:
+    top, right, bottom, left = map(_integer, value.split(','))
+    return top, right, bottom, left
+
+
+def _spacing(value: str) -> tuple[int, int]:
+    horizontal, vertical = map(_integer, value.split(','))
+    return horizontal, vertical
+
+
+def _content(value: str) -> ChannelContent:
+    return ChannelContent(_integer(value))
+
+
+def _channel(value: str) -> Channel:
+    mask = _integer(value)
+    # Flag interprets negative numbers as complements and would change the value.
+    if mask < 0:
+        raise ValueError('expected a nonnegative channel mask')
+    return Channel(mask)
+
+
+def _take[T](attrs: dict[str, str], name: str, convert: Callable[[str], T] = _integer) -> T:
+    value = attrs.pop(name)
+    try:
+        return convert(value)
+    except ValueError as error:
+        raise ValueError(f'Invalid {name}={value!r}: {error}') from error
+
+
+@contextmanager
+def attributes(path: str, attrs: dict[str, str]) -> Generator[dict[str, str]]:
+    """Consume one record, reporting missing, malformed or unused fields at its source."""
+    try:
+        yield attrs
+    except KeyError as error:
+        raise ValueError(f'Missing {path}.{error.args[0]}') from error
+    except ValueError as error:
+        raise ValueError(f'{path}: {error}') from error
+    if attrs:
+        raise ValueError(f'Unknown attribute {path}.{next(iter(attrs))}')
+
+
+def check_count(attrs: dict[str, str]) -> None:
+    # Counts can be stale. Check the syntax and consume every actual record.
+    _take(attrs, 'count')
+
+
+def read_info(attrs: dict[str, str]) -> FontInfo:
+    return FontInfo(
+        face=attrs.pop('face'),
+        size=_take(attrs, 'size'),
+        bold=_take(attrs, 'bold', _boolean),
+        italic=_take(attrs, 'italic', _boolean),
+        charset=attrs.pop('charset'),
+        unicode=_take(attrs, 'unicode', _boolean),
+        height_percent=_take(attrs, 'stretchH'),
+        smooth=_take(attrs, 'smooth', _boolean),
+        aa=_take(attrs, 'aa'),
+        padding=_take(attrs, 'padding', _padding),
+        spacing=_take(attrs, 'spacing', _spacing),
+        # libGDX's BitmapFontWriter omits outline from its output.
+        outline=_take(attrs, 'outline') if 'outline' in attrs else 0,
+    )
+
+
+def read_layout(attrs: dict[str, str]) -> FontLayout:
+    _take(attrs, 'pages')
+    return FontLayout(
+        line_height=_take(attrs, 'lineHeight'),
+        baseline=_take(attrs, 'base'),
+        page_width=_take(attrs, 'scaleW'),
+        page_height=_take(attrs, 'scaleH'),
+        packed=_take(attrs, 'packed', _boolean),
+        alpha=_take(attrs, 'alphaChnl', _content),
+        red=_take(attrs, 'redChnl', _content),
+        green=_take(attrs, 'greenChnl', _content),
+        blue=_take(attrs, 'blueChnl', _content),
+    )
+
+
+def read_page(attrs: dict[str, str]) -> tuple[int, str]:
+    return _take(attrs, 'id'), attrs.pop('file')
+
+
+def read_char(attrs: dict[str, str]) -> tuple[int, Glyph]:
+    code = _take(attrs, 'id')
+    glyph = Glyph(
+        x=_take(attrs, 'x'),
+        y=_take(attrs, 'y'),
+        width=_take(attrs, 'width'),
+        height=_take(attrs, 'height'),
+        x_offset=_take(attrs, 'xoffset'),
+        y_offset=_take(attrs, 'yoffset'),
+        x_advance=_take(attrs, 'xadvance'),
+        page=_take(attrs, 'page'),
+        channel=_take(attrs, 'chnl', _channel),
+    )
+    return code, glyph
+
+
+def read_kerning(attrs: dict[str, str]) -> tuple[tuple[int, int], int]:
+    pair = _take(attrs, 'first'), _take(attrs, 'second')
+    return pair, _take(attrs, 'amount')
+
+
+def _decimal(value: int) -> str:
+    return str(op.index(value))
+
+
+# The text writer quotes the value, while XML only checks it. The field path identifies errors.
+type _RenderString = Callable[[str, str], str]
+
+
+def info_attrs(info: FontInfo, render_string: _RenderString) -> dict[str, str]:
+    if info.fixed_height:
+        raise ValueError('Only binary BMFont can represent fixed_height=True')
+    # str subclasses (notably mixed-in enums) may override their display text.
+    return {
+        'face': render_string(str.__str__(info.face), 'info.face'),
+        'size': _decimal(info.size),
+        'bold': _decimal(info.bold),
+        'italic': _decimal(info.italic),
+        'charset': render_string(str.__str__(info.charset), 'info.charset'),
+        'unicode': _decimal(info.unicode),
+        'stretchH': _decimal(info.height_percent),
+        'smooth': _decimal(info.smooth),
+        'aa': _decimal(info.aa),
+        'padding': ','.join(map(_decimal, info.padding)),
+        'spacing': ','.join(map(_decimal, info.spacing)),
+        'outline': _decimal(info.outline),
+    }
+
+
+def common_attrs(layout: FontLayout, page_count: int) -> dict[str, str]:
+    return {
+        'lineHeight': _decimal(layout.line_height),
+        'base': _decimal(layout.baseline),
+        'scaleW': _decimal(layout.page_width),
+        'scaleH': _decimal(layout.page_height),
+        'pages': _decimal(page_count),
+        'packed': _decimal(layout.packed),
+        'alphaChnl': _decimal(layout.alpha.value),
+        'redChnl': _decimal(layout.red.value),
+        'greenChnl': _decimal(layout.green.value),
+        'blueChnl': _decimal(layout.blue.value),
+    }
+
+
+def page_attrs(page_id: int, filename: str, render_string: _RenderString) -> dict[str, str]:
+    return {
+        'id': _decimal(page_id),
+        'file': render_string(str.__str__(filename), f'page[{page_id}].file'),
+    }
+
+
+def char_attrs(code: int, glyph: Glyph) -> dict[str, str]:
+    return {
+        'id': _decimal(code),
+        'x': _decimal(glyph.x),
+        'y': _decimal(glyph.y),
+        'width': _decimal(glyph.width),
+        'height': _decimal(glyph.height),
+        'xoffset': _decimal(glyph.x_offset),
+        'yoffset': _decimal(glyph.y_offset),
+        'xadvance': _decimal(glyph.x_advance),
+        'page': _decimal(glyph.page),
+        'chnl': _decimal(glyph.channel.value),
+    }
+
+
+def kerning_attrs(pair: tuple[int, int], amount: int) -> dict[str, str]:
+    first, second = pair
+    return {'first': _decimal(first), 'second': _decimal(second), 'amount': _decimal(amount)}

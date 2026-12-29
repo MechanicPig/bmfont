@@ -5,10 +5,7 @@ from codecs import iterencode
 from collections.abc import Callable, Iterator
 from io import BytesIO, StringIO
 
-from ._records import (
-    add_char,
-    add_kerning,
-    add_page,
+from ._attrs import (
     attributes,
     char_attrs,
     check_count,
@@ -16,9 +13,13 @@ from ._records import (
     info_attrs,
     kerning_attrs,
     page_attrs,
+    read_char,
     read_info,
+    read_kerning,
     read_layout,
+    read_page,
 )
+from ._records import add_char, add_kerning, add_page
 from .model import FontData, Glyph
 
 _FIELD = re.compile(r'(\w+)[ \t]*=[ \t]*("[^"]*"|[^ \t"=]+)(?:[ \t]+|$)', re.ASCII)
@@ -77,14 +78,17 @@ def decode[F: FontData](cls: type[F], data: bytes | str) -> F:
         with attributes(f'line {lineno}: {tag}', attrs):
             match section, tag:
                 case 'pages', 'page':
-                    add_page(pages, attrs)
+                    page_id, filename = read_page(attrs)
+                    add_page(pages, page_id, filename)
                 case ('pages', 'chars') | ('chars', 'kernings'):
                     check_count(attrs)
                     section = tag
                 case 'chars', 'char':
-                    add_char(chars, attrs)
+                    code, glyph = read_char(attrs)
+                    add_char(chars, code, glyph)
                 case 'kernings', 'kerning':
-                    add_kerning(kernings, attrs)
+                    pair, amount = read_kerning(attrs)
+                    add_kerning(kernings, pair, amount)
                 case _:
                     raise ValueError(f'Unexpected record in {section} section')
     if section == 'pages':

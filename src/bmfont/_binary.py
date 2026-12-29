@@ -8,6 +8,7 @@ from enum import IntEnum
 from io import BytesIO
 from struct import Struct, error as StructError
 
+from ._records import add_char, add_kerning
 from .model import Channel, ChannelContent, FontData, FontInfo, FontLayout, Glyph
 
 MAGIC = b'BMF'
@@ -187,14 +188,12 @@ def _read_chars(block: memoryview[int]) -> dict[int, Glyph]:
     chars: dict[int, Glyph] = {}
     for code, x, y, w, h, dx, dy, advance, page, mask in _CHAR.iter_unpack(block):
         code = _read_id(code)
-        if code in chars:
-            raise ValueError(f'Duplicate character id={code}')
         try:
             channel = Channel(mask)
         except ValueError as error:
             error.add_note(f'chars[{code}].channel')
             raise
-        chars[code] = Glyph(
+        glyph = Glyph(
             x=x,
             y=y,
             width=w,
@@ -205,6 +204,7 @@ def _read_chars(block: memoryview[int]) -> dict[int, Glyph]:
             page=page,
             channel=channel,
         )
+        add_char(chars, code, glyph)
     return chars
 
 
@@ -214,9 +214,7 @@ def _read_kernings(block: memoryview[int]) -> dict[tuple[int, int], int]:
     kernings: dict[tuple[int, int], int] = {}
     for first, second, amount in _KERNING.iter_unpack(block):
         pair = _read_id(first), _read_id(second)
-        if pair in kernings:
-            raise ValueError(f'Duplicate kerning pair {pair}')
-        kernings[pair] = amount
+        add_kerning(kernings, pair, amount)
     return kernings
 
 

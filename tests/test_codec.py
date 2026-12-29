@@ -214,6 +214,12 @@ def test_counts_are_derived_from_actual_records() -> None:
 
 
 @pytest.mark.parametrize('fmt', ['xml', 'text', 'binary'])
+def test_distinct_pages_can_reference_the_same_file(fmt: bmfont.Format) -> None:
+    font = replace(bmfont.Font.from_string(_XML), pages=['sheet.png', 'sheet.png'])
+    assert bmfont.Font.from_bytes(font.to_bytes(fmt=fmt)) == font
+
+
+@pytest.mark.parametrize('fmt', ['xml', 'text', 'binary'])
 def test_empty_descriptor_roundtrips_without_implicit_pages(fmt: bmfont.Format) -> None:
     font = bmfont.Font.from_string(_XML)
     font.pages.clear()
@@ -342,7 +348,9 @@ def test_streams_start_at_their_current_positions_and_remain_open_on_error() -> 
         ('id="1" file', 'id="0" file', r'page\[1\].*id=1.*0'),
         ('id="0" file', 'id="1" file', r'page\[0\].*id=0.*1'),
         ('id="1" file', 'id="3" file', r'page\[1\].*id=1.*3'),
-        ('id="-1"', 'id="131072"', 'Duplicate.*131072'),
+        ('file="two &amp; three.png"', '', r'page\[1\]\.file'),
+        ('id="1" file="two &amp; three.png"', 'id="0"', r'page\[1\]\.file'),
+        ('id="-1"', 'id="131072"', r'char\[1\].*Duplicate.*131072'),
         ('xadvance="13"', '', r'char\[0\].xadvance'),
         ('page="1"', '', r'char\[0\].page'),
         ('chnl="12"', '', r'char\[0\].chnl'),
@@ -350,7 +358,11 @@ def test_streams_start_at_their_current_positions_and_remain_open_on_error() -> 
         ('chnl="12"', 'chnl="-1"', r'char\[0\].*chnl'),
         ('chnl="12"', 'chnl="12" extra="1"', r'char\[0\].extra'),
         ('chnl="12"/>', 'chnl="12"><extra/></char>', 'extra.*char'),
-        ('first="-1" second="131072"', 'first="131072" second="-1"', 'Duplicate.*131072.*-1'),
+        (
+            'first="-1" second="131072"',
+            'first="131072" second="-1"',
+            r'kerning\[1\].*Duplicate.*131072.*-1',
+        ),
         ('amount="-2"', 'amount="bad"', r'kerning\[0\].*amount'),
     ],
 )

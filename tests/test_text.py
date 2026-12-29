@@ -111,7 +111,9 @@ def test_page_reference_can_be_repaired_before_writing() -> None:
         ('aa=2', 'aa=２', 'line 1.*aa'),
         ('padding=1,2,3,4', 'padding=1,2,3', 'line 1.*padding'),
         ('blueChnl=4', '', 'line 2.*blueChnl'),
-        ('id=1 file', 'id=0 file', 'line 4.*id=1'),
+        ('id=1 file', 'id=0 file', 'line 4.*id=1.*0'),
+        ('id=1 file', 'id=3 file', 'line 4.*id=1.*3'),
+        ('file="a.png"', '', 'line 3.*file'),
         ('a.png', 'a\0png', 'line 3'),
         ('chars count=2', 'chars count=2\nchars count=2', 'line 6.*chars'),
         ('chars count=2', 'chars count=bad', 'line 5.*count'),
@@ -123,7 +125,12 @@ def test_page_reference_can_be_repaired_before_writing() -> None:
         ('xadvance=9', '', 'line 6.*xadvance'),
         ('char id=-1', 'char id=131072', 'line 7.*Duplicate.*131072'),
         ('kernings count=2', '', 'line 9.*kerning'),
-        ('first=-1 second=131072', 'first=131072 second=-1', 'line 10.*Duplicate.*131072'),
+        ('first=-1 second=131072', 'first=131072 second=-1', 'line 10.*Duplicate.*131072.*-1'),
+        (
+            'first=-1 second=131072 amount=0',
+            'first=131072 second=-1 amount=bad',
+            'line 10.*amount',
+        ),
     ],
 )
 def test_malformed_text_reports_the_source_line(before: str, after: str, message: str) -> None:

@@ -193,7 +193,9 @@ assert Font.from_bytes(xml) == edited
 
 ### 读取规则
 
-三种格式都拒绝重复字符 ID 和重复字偶。读取时保留模型可以表达的布局错误，例如越界的字形页号。需要立即检查时调用 `font.validate()`，也可以修复后再校验。
+三种格式都拒绝重复的字符 ID 和重复的有序字偶。例如，`(65, 86)` 和 `(86, 65)` 可以同时存在。页面按页号区分，允许多个页面引用同一个文件。
+
+解码器先解析单条记录所需的字段，再检查页号顺序或键是否重复。例如，一条字符记录的 ID 重复且通道掩码无效时，会先报告通道错误。读取时保留模型可以表达的布局错误，例如越界的字形页号。需要立即检查时调用 `font.validate()`，也可以修复后再校验。
 
 #### 文本和 XML
 
@@ -201,7 +203,7 @@ assert Font.from_bytes(xml) == edited
 
 [XML 格式](../src/bmfont/_xml.py)的根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。错误中的 `char[0]` 表示第一条字形记录。
 
-两种格式共用[字段映射](#字段映射)和[记录转换逻辑](../src/bmfont/_records.py)。整数使用 ASCII 十进制数字，可带正负号，不接受下划线。布尔值使用 `0` 或 `1`。
+两种格式共用[字段映射](#字段映射)和[属性转换逻辑](../src/bmfont/_attrs.py)。整数使用 ASCII 十进制数字，可带正负号，不接受下划线。布尔值使用 `0` 或 `1`。
 
 为兼容 [libGDX 的 BitmapFontWriter](https://github.com/libgdx/libgdx/blob/gdx-parent-1.10.0/extensions/gdx-tools/src/com/badlogic/gdx/tools/bmfont/BitmapFontWriter.java#L200-L208)，缺少 `info.outline` 时按 `0` 读取，重新写出时显式生成 `outline="0"`。显式空值、无法解析为整数的值和其他必填属性缺失仍会触发 `ValueError`。
 
@@ -257,4 +259,6 @@ chars[65] = Glyph(x=0, y=0, width=16, height=24, x_offset=65536, y_offset=4, x_a
 
 [`_codec`](../src/bmfont/_codec.py) 负责识别和选择格式。各格式的解码器收集完整数据后，用调用方传入的类构造实例，无需导入 `Font`。
 
-文本和 XML 写出时各自遍历页面、字形和字偶。[`_records`](../src/bmfont/_records.py) 中的 `*_attrs()` 函数每次将一条记录转换为一个属性字典，例如 `char_attrs(code, glyph)` 生成一条 `char` 记录的属性。
+文本和 XML 共用 [`_attrs`](../src/bmfont/_attrs.py) 转换单条记录。例如，`read_char(attrs)` 返回字符 ID 和字形，`char_attrs(code, glyph)` 将它们转换为属性字典。
+
+[`_records`](../src/bmfont/_records.py) 负责将解析结果加入对应的集合。三种格式共用 `add_char()` 和 `add_kerning()` 检查重复键。文本和 XML 还通过 `add_page()` 校验显式页号。二进制格式按文件名在页面块中的顺序确定页号。

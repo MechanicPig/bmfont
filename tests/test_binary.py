@@ -202,15 +202,35 @@ def test_missing_required_block(section: bytes) -> None:
         (_PAGES_BLOCK, block(3, b'a.png\0bb.png\0')),
         (_PAGES_BLOCK, block(3, b'a\0\xff\0')),
         (_CHARS_BLOCK, block(4, _CHAR[:-1])),
-        (_CHARS_BLOCK, block(4, _CHAR + _CHAR)),
         (_CHARS_BLOCK, block(4, _CHAR[:-1] + b'\x10')),
         (block(5, _PAIRS), block(5, _PAIRS[:-1])),
-        (block(5, _PAIRS), block(5, _PAIRS * 2)),
     ],
 )
 def test_bad_record_in_complete_block(orig: bytes, replacement: bytes) -> None:
     with pytest.raises(ValueError):
         bmfont.Font.from_bytes(_BINARY.replace(orig, replacement))
+
+
+@pytest.mark.parametrize(
+    ('orig', 'replacement', 'message'),
+    [
+        (_CHARS_BLOCK, block(4, _CHAR * 2), 'Duplicate character id=131072'),
+        (_CHARS_BLOCK, block(4, _MISSING * 2), 'Duplicate character id=-1'),
+        (block(5, _PAIRS), block(5, _PAIRS * 2), r'Duplicate kerning pair \(131072, -1\)'),
+    ],
+)
+def test_duplicate_records_report_decoded_ids(
+    orig: bytes, replacement: bytes, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        bmfont.Font.from_bytes(_BINARY.replace(orig, replacement))
+
+
+def test_invalid_channel_is_reported_before_duplicate_character() -> None:
+    invalid = _MISSING[:-1] + b'\x10'
+    data = _BINARY.replace(_CHARS_BLOCK, block(4, _MISSING + invalid))
+    with pytest.raises(ValueError, match=r'chars\[-1\]\.channel'):
+        bmfont.Font.from_bytes(data)
 
 
 @pytest.mark.parametrize('index, name', list(enumerate(('alpha', 'red', 'green', 'blue'))))
