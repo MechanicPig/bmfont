@@ -127,7 +127,7 @@ def _encode_name(name: str, encoding: str) -> bytes:
 def _read_info(block: memoryview[int], encoding: str) -> FontInfo:
     if len(block) <= _INFO.size:
         raise ValueError('Incomplete info block')
-    size, flags, charset, stretch, aa, top, right, bottom, left, dx, dy, outline = (
+    size, flags, charset, stretch, aa, top, right, bottom, left, spacing_x, spacing_y, outline = (
         _INFO.unpack_from(block)
     )
     if flags & 0x07:
@@ -145,7 +145,7 @@ def _read_info(block: memoryview[int], encoding: str) -> FontInfo:
         smooth=bool(flags & _SMOOTH),
         aa=aa,
         padding=(top, right, bottom, left),
-        spacing=(dx, dy),
+        spacing=(spacing_x, spacing_y),
         outline=outline,
         fixed_height=bool(flags & _FIXED_HEIGHT),
     )
