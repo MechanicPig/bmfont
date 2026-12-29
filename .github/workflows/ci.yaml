@@ -3,7 +3,7 @@ name: CI and release
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
 
 permissions:
@@ -35,9 +35,6 @@ jobs:
             dist/*.whl
             dist/*.tar.gz
           if-no-files-found: error
-      - name: Report disabled PyPI publishing
-        if: github.ref == 'refs/heads/main' && vars.PUBLISH_TO_PYPI != 'true'
-        run: echo "::notice::Set the PUBLISH_TO_PYPI repository variable to true before tagging a PyPI release."
 
   check:
     name: Check Python ${{ matrix.python }}
@@ -129,7 +126,10 @@ jobs:
 
   pypi:
     name: Publish to PyPI
-    if: startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_TO_PYPI == 'true'
+    if: >-
+      startsWith(github.ref, 'refs/tags/') &&
+      github.repository == 'MechanicPig/bmfont' &&
+      vars.PUBLISH_TO_PYPI != 'false'
     needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
