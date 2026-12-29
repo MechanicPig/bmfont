@@ -1,10 +1,15 @@
 """Read and write AngelCode BMFont descriptors in memory or on binary streams."""
 
+import sys
 from codecs import BOM_UTF8, BOM_UTF16_BE, BOM_UTF16_LE
-from io import Reader, Writer
 from typing import Literal, overload
 
 from .model import Font
+
+if sys.version_info >= (3, 14):
+    from io import Reader, Writer
+else:
+    from typing_extensions import Reader, Writer
 
 type Format = Literal['xml', 'text', 'binary']
 

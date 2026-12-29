@@ -7,7 +7,8 @@ the texture images.
 
 ## Installation
 
-`bmfont` requires Python 3.14 or later and has no runtime dependencies.
+`bmfont` requires Python 3.12 or later. On Python 3.12 and 3.13, pip also installs
+`typing_extensions`. Python 3.14 and later need only the standard library.
 
 ```sh
 python -m pip install bmfont

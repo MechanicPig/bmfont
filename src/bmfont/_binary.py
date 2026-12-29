@@ -3,6 +3,7 @@
 https://www.angelcode.com/products/bmfont/doc/file_format.html
 """
 
+import sys
 from collections.abc import Iterable
 from enum import IntEnum
 from io import BytesIO
@@ -10,6 +11,11 @@ from struct import Struct, error as StructError
 
 from ._records import add_char, add_kerning
 from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Glyph
+
+if sys.version_info >= (3, 14):
+    type _ByteView = memoryview[int]
+else:
+    type _ByteView = memoryview
 
 MAGIC = b'BMF'
 _VERSION = 3
@@ -62,13 +68,13 @@ _CHARSETS = {
 _CHARSET_IDS = {name: code for code, name in _CHARSETS.items()}
 
 
-def _blocks(data: bytes) -> dict[_Block, memoryview[int]]:
+def _blocks(data: bytes) -> dict[_Block, _ByteView]:
     if len(data) < 4 or not data.startswith(MAGIC):
         raise ValueError('Expected a BMF header and version byte')
     if data[3] != _VERSION:
         raise ValueError(f'Unsupported BMFont binary version {data[3]}')
 
-    blocks: dict[_Block, memoryview[int]] = {}
+    blocks: dict[_Block, _ByteView] = {}
     view = memoryview(data)
     pos = 4
     while pos < len(data):
@@ -108,7 +114,7 @@ def _check_name_lengths(names: list[bytes]) -> None:
             )
 
 
-def _read_names(block: memoryview[int], count: int, encoding: str) -> list[str]:
+def _read_names(block: _ByteView, count: int, encoding: str) -> list[str]:
     names = bytes(block).split(b'\0', count)
     tail = names.pop()
     if tail or len(names) != count:
@@ -124,7 +130,7 @@ def _encode_name(name: str, encoding: str) -> bytes:
     return data + b'\0'
 
 
-def _read_info(block: memoryview[int], encoding: str) -> FontInfo:
+def _read_info(block: _ByteView, encoding: str) -> FontInfo:
     if len(block) <= _INFO.size:
         raise ValueError('Incomplete info block')
     size, flags, charset, stretch, aa, top, right, bottom, left, spacing_x, spacing_y, outline = (
@@ -158,7 +164,7 @@ def _channel_content(name: str, value: int) -> ChannelContent:
         raise ValueError(f'Invalid layout.{name}={value}') from error
 
 
-def _read_common(block: memoryview[int]) -> tuple[FontLayout, int]:
+def _read_common(block: _ByteView) -> tuple[FontLayout, int]:
     if len(block) != _COMMON.size:
         raise ValueError(f'Expected a {_COMMON.size}-byte common block, got {len(block)}')
     line_height, base, width, height, count, flags, alpha, red, green, blue = _COMMON.unpack(block)
@@ -182,7 +188,7 @@ def _read_id(code: int) -> int:
     return -1 if code == _MISSING_ID else code
 
 
-def _read_chars(block: memoryview[int]) -> dict[int, Glyph]:
+def _read_chars(block: _ByteView) -> dict[int, Glyph]:
     if len(block) % _CHAR.size:
         raise ValueError('Incomplete character record')
     chars: dict[int, Glyph] = {}
@@ -208,7 +214,7 @@ def _read_chars(block: memoryview[int]) -> dict[int, Glyph]:
     return chars
 
 
-def _read_kernings(block: memoryview[int]) -> dict[tuple[int, int], int]:
+def _read_kernings(block: _ByteView) -> dict[tuple[int, int], int]:
     if len(block) % _KERNING.size:
         raise ValueError('Incomplete kerning record')
     kernings: dict[tuple[int, int], int] = {}

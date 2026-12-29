@@ -148,12 +148,14 @@ font.validate()
 
 | 调用 | 输入 | 返回值 |
 |---|---|---|
-| `bmfont.load(fp, /, *, fmt=None, encoding=None)` | 可读二进制流 `io.Reader[bytes]` | `Font` |
+| `bmfont.load(fp, /, *, fmt=None, encoding=None)` | 可读二进制流 `Reader[bytes]` | `Font` |
 | `bmfont.loads(data, /, *, fmt=None, encoding=None)` | 描述文件的原始字节 `bytes` 或已解码的 XML、文本字符串 `str` | `Font` |
-| `bmfont.dump(font, fp, /, *, fmt='xml', encoding='utf-8')` | 字体和可写二进制流 `io.Writer[bytes]` | `None` |
+| `bmfont.dump(font, fp, /, *, fmt='xml', encoding='utf-8')` | 字体和可写二进制流 `Writer[bytes]` | `None` |
 | `bmfont.dumps(font, /, *, fmt='xml', encoding='utf-8')` | 字体 | `bytes` |
 
 字体、数据和流按位置传入，`fmt` 和 `encoding` 只接受关键字参数。`bmfont.Format` 是 `Literal['xml', 'text', 'binary']` 的类型别名。读取时显式指定 `fmt` 就只按该格式解析。向 `loads()` 传入 `str` 时，指定 `fmt='binary'` 或提供编码名称都会触发 `TypeError`。
+
+`Reader` 和 `Writer` 在 Python 3.12 和 3.13 上由 `typing_extensions` 提供，从 Python 3.14 起使用标准库 `io` 中的协议。
 
 `load()` 调用一次 `fp.read()`，`dump()` 调用一次 `fp.write(data)`。调用方应提供能从当前位置读到末尾或完整写入数据的流。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。
 
