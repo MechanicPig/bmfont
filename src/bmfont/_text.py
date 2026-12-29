@@ -10,12 +10,12 @@ from ._records import (
     add_kerning,
     add_page,
     attributes,
+    char_attrs,
     check_count,
     common_attrs,
     info_attrs,
-    iter_char_attrs,
-    iter_kerning_attrs,
-    iter_page_attrs,
+    kerning_attrs,
+    page_attrs,
     read_info,
     read_layout,
 )
@@ -107,15 +107,15 @@ def _line(tag: str, attrs: dict[str, str]) -> str:
 def _iter_lines(font: FontData) -> Iterator[str]:
     yield _line('info', info_attrs(font.info, _quote))
     yield _line('common', common_attrs(font.layout, len(font.pages)))
-    for attrs in iter_page_attrs(font.pages, _quote):
-        yield _line('page', attrs)
+    for page_id, filename in enumerate(font.pages):
+        yield _line('page', page_attrs(page_id, filename, _quote))
     yield _line('chars', {'count': str(len(font.chars))})
-    for attrs in iter_char_attrs(font.chars):
-        yield _line('char', attrs)
+    for code, glyph in font.chars.items():
+        yield _line('char', char_attrs(code, glyph))
     if font.kernings:
         yield _line('kernings', {'count': str(len(font.kernings))})
-        for attrs in iter_kerning_attrs(font.kernings):
-            yield _line('kerning', attrs)
+        for pair, amount in font.kernings.items():
+            yield _line('kerning', kerning_attrs(pair, amount))
 
 
 def encode(font: FontData, encoding: str) -> bytes:

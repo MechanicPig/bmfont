@@ -11,12 +11,12 @@ from ._records import (
     add_kerning,
     add_page,
     attributes,
+    char_attrs,
     check_count,
     common_attrs,
     info_attrs,
-    iter_char_attrs,
-    iter_kerning_attrs,
-    iter_page_attrs,
+    kerning_attrs,
+    page_attrs,
     read_info,
     read_layout,
 )
@@ -109,15 +109,15 @@ def encode(font: FontData, encoding: str) -> bytes:
     ET.SubElement(root, 'info', info_attrs(font.info, _string))
     ET.SubElement(root, 'common', common_attrs(font.layout, len(font.pages)))
     pages = ET.SubElement(root, 'pages')
-    for attrs in iter_page_attrs(font.pages, _string):
-        ET.SubElement(pages, 'page', attrs)
+    for page_id, filename in enumerate(font.pages):
+        ET.SubElement(pages, 'page', page_attrs(page_id, filename, _string))
     chars = ET.SubElement(root, 'chars', count=str(len(font.chars)))
-    for attrs in iter_char_attrs(font.chars):
-        ET.SubElement(chars, 'char', attrs)
+    for code, glyph in font.chars.items():
+        ET.SubElement(chars, 'char', char_attrs(code, glyph))
     if font.kernings:
         kernings = ET.SubElement(root, 'kernings', count=str(len(font.kernings)))
-        for attrs in iter_kerning_attrs(font.kernings):
-            ET.SubElement(kernings, 'kerning', attrs)
+        for pair, amount in font.kernings.items():
+            ET.SubElement(kernings, 'kerning', kerning_attrs(pair, amount))
     ET.indent(root)
     if encoding == 'utf-8-sig':
         # The BOM is separate from the encoding name in the XML declaration.

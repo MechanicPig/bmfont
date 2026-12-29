@@ -255,4 +255,6 @@ chars[65] = Glyph(x=0, y=0, width=16, height=24, x_offset=65536, y_offset=4, x_a
 
 [`Font`](../src/bmfont/font.py) 继承内部数据类 [`FontData`](../src/bmfont/model.py) 的字段和校验方法，提供公开的读写接口。`FontData` 不从包顶层导出。
 
-[`_codec`](../src/bmfont/_codec.py) 负责识别和选择格式。各格式的解码器收集完整数据后，用调用方传入的类构造实例，无需导入 `Font`。文本和 XML 通过 [`_records`](../src/bmfont/_records.py) 按记录转换字段。每个转换函数只接收所需的数据，例如生成 `common` 属性只需布局和页数。
+[`_codec`](../src/bmfont/_codec.py) 负责识别和选择格式。各格式的解码器收集完整数据后，用调用方传入的类构造实例，无需导入 `Font`。
+
+文本和 XML 写出时各自遍历页面、字形和字偶。[`_records`](../src/bmfont/_records.py) 中的 `*_attrs()` 函数每次将一条记录转换为一个属性字典，例如 `char_attrs(code, glyph)` 生成一条 `char` 记录的属性。

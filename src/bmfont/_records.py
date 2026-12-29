@@ -1,7 +1,7 @@
 """Map the fields shared by AngelCode text and XML records to the font model."""
 
 import operator as op
-from collections.abc import Callable, Generator, Iterable, Iterator, Mapping
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 
 from .model import Channel, ChannelContent, FontInfo, FontLayout, Glyph
@@ -144,61 +144,59 @@ def info_attrs(info: FontInfo, render_string: _RenderString) -> dict[str, str]:
     if info.fixed_height:
         raise ValueError('Only binary BMFont can represent fixed_height=True')
     # str subclasses (notably mixed-in enums) may override their display text.
-    return dict(
-        face=render_string(str.__str__(info.face), 'info.face'),
-        size=_decimal(info.size),
-        bold=_decimal(info.bold),
-        italic=_decimal(info.italic),
-        charset=render_string(str.__str__(info.charset), 'info.charset'),
-        unicode=_decimal(info.unicode),
-        stretchH=_decimal(info.height_percent),
-        smooth=_decimal(info.smooth),
-        aa=_decimal(info.aa),
-        padding=','.join(map(_decimal, info.padding)),
-        spacing=','.join(map(_decimal, info.spacing)),
-        outline=_decimal(info.outline),
-    )
+    return {
+        'face': render_string(str.__str__(info.face), 'info.face'),
+        'size': _decimal(info.size),
+        'bold': _decimal(info.bold),
+        'italic': _decimal(info.italic),
+        'charset': render_string(str.__str__(info.charset), 'info.charset'),
+        'unicode': _decimal(info.unicode),
+        'stretchH': _decimal(info.height_percent),
+        'smooth': _decimal(info.smooth),
+        'aa': _decimal(info.aa),
+        'padding': ','.join(map(_decimal, info.padding)),
+        'spacing': ','.join(map(_decimal, info.spacing)),
+        'outline': _decimal(info.outline),
+    }
 
 
 def common_attrs(layout: FontLayout, page_count: int) -> dict[str, str]:
-    return dict(
-        lineHeight=_decimal(layout.line_height),
-        base=_decimal(layout.baseline),
-        scaleW=_decimal(layout.page_width),
-        scaleH=_decimal(layout.page_height),
-        pages=_decimal(page_count),
-        packed=_decimal(layout.packed),
-        alphaChnl=_decimal(layout.alpha.value),
-        redChnl=_decimal(layout.red.value),
-        greenChnl=_decimal(layout.green.value),
-        blueChnl=_decimal(layout.blue.value),
-    )
+    return {
+        'lineHeight': _decimal(layout.line_height),
+        'base': _decimal(layout.baseline),
+        'scaleW': _decimal(layout.page_width),
+        'scaleH': _decimal(layout.page_height),
+        'pages': _decimal(page_count),
+        'packed': _decimal(layout.packed),
+        'alphaChnl': _decimal(layout.alpha.value),
+        'redChnl': _decimal(layout.red.value),
+        'greenChnl': _decimal(layout.green.value),
+        'blueChnl': _decimal(layout.blue.value),
+    }
 
 
-def iter_page_attrs(pages: Iterable[str], render_string: _RenderString) -> Iterator[dict[str, str]]:
-    """Yield one page record per filename, using its position as the page ID."""
-    for i, name in enumerate(pages):
-        yield {'id': _decimal(i), 'file': render_string(str.__str__(name), f'page[{i}].file')}
+def page_attrs(page_id: int, filename: str, render_string: _RenderString) -> dict[str, str]:
+    return {
+        'id': _decimal(page_id),
+        'file': render_string(str.__str__(filename), f'page[{page_id}].file'),
+    }
 
 
-def iter_char_attrs(chars: Mapping[int, Glyph]) -> Iterator[dict[str, str]]:
-    """Yield one char record combining each character ID with its glyph fields."""
-    for code, glyph in chars.items():
-        yield dict(
-            id=_decimal(code),
-            x=_decimal(glyph.x),
-            y=_decimal(glyph.y),
-            width=_decimal(glyph.width),
-            height=_decimal(glyph.height),
-            xoffset=_decimal(glyph.x_offset),
-            yoffset=_decimal(glyph.y_offset),
-            xadvance=_decimal(glyph.x_advance),
-            page=_decimal(glyph.page),
-            chnl=_decimal(glyph.channel.value),
-        )
+def char_attrs(code: int, glyph: Glyph) -> dict[str, str]:
+    return {
+        'id': _decimal(code),
+        'x': _decimal(glyph.x),
+        'y': _decimal(glyph.y),
+        'width': _decimal(glyph.width),
+        'height': _decimal(glyph.height),
+        'xoffset': _decimal(glyph.x_offset),
+        'yoffset': _decimal(glyph.y_offset),
+        'xadvance': _decimal(glyph.x_advance),
+        'page': _decimal(glyph.page),
+        'chnl': _decimal(glyph.channel.value),
+    }
 
 
-def iter_kerning_attrs(kernings: Mapping[tuple[int, int], int]) -> Iterator[dict[str, str]]:
-    """Yield first, second and amount for each declared kerning pair."""
-    for (first, second), amount in kernings.items():
-        yield {'first': _decimal(first), 'second': _decimal(second), 'amount': _decimal(amount)}
+def kerning_attrs(pair: tuple[int, int], amount: int) -> dict[str, str]:
+    first, second = pair
+    return {'first': _decimal(first), 'second': _decimal(second), 'amount': _decimal(amount)}
