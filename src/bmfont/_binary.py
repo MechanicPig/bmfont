@@ -14,7 +14,6 @@ from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Glyph
 MAGIC = b'BMF'
 _VERSION = 3
 _HEADER = Struct('<BI')
-# Each space-separated group corresponds to one line of the unpacking assignment.
 _INFO = Struct('<h2B HB 4B 2B B')
 _COMMON = Struct('<2H 3H B 4B')
 _CHAR = Struct('<I 4H 3h 2B')
@@ -128,30 +127,26 @@ def _encode_name(name: str, encoding: str) -> bytes:
 def _read_info(block: memoryview[int], encoding: str) -> FontInfo:
     if len(block) <= _INFO.size:
         raise ValueError('Incomplete info block')
-    (
-        size, flags, charset,
-        height_percent, aa,
-        top, right, bottom, left,
-        spacing_x, spacing_y,
-        outline,
-    ) = _INFO.unpack_from(block)  # fmt: skip
+    row = _INFO.unpack_from(block)
+    flags = row[1]
+    charset = row[2]
     if flags & 0x07:
         raise ValueError('Reserved info flags must be zero')
     (face,) = _read_names(block[_INFO.size :], 1, encoding)
     unicode = bool(flags & _UNICODE)
     return FontInfo(
         face=face,
-        size=size,
+        size=row[0],
         bold=bool(flags & _BOLD),
         italic=bool(flags & _ITALIC),
         unicode=unicode,
         charset='' if unicode and charset == 0 else _CHARSETS.get(charset, str(charset)),
-        height_percent=height_percent,
+        height_percent=row[3],
         smooth=bool(flags & _SMOOTH),
-        aa=aa,
-        padding=(top, right, bottom, left),
-        spacing=(spacing_x, spacing_y),
-        outline=outline,
+        aa=row[4],
+        padding=row[5:9],
+        spacing=row[9:11],
+        outline=row[11],
         fixed_height=bool(flags & _FIXED_HEIGHT),
     )
 
@@ -166,24 +161,21 @@ def _channel_content(name: str, value: int) -> ChannelContent:
 def _read_common(block: memoryview[int]) -> tuple[FontLayout, int]:
     if len(block) != _COMMON.size:
         raise ValueError(f'Expected a {_COMMON.size}-byte common block, got {len(block)}')
-    (
-        line_height, baseline,
-        page_width, page_height, page_count,
-        flags,
-        alpha, red, green, blue,
-    ) = _COMMON.unpack(block)  # fmt: skip
+    row = _COMMON.unpack(block)
+    page_count = row[4]
+    flags = row[5]
     if flags & ~_PACKED:
         raise ValueError('Reserved common flags must be zero')
     layout = FontLayout(
-        line_height=line_height,
-        baseline=baseline,
-        page_width=page_width,
-        page_height=page_height,
+        line_height=row[0],
+        baseline=row[1],
+        page_width=row[2],
+        page_height=row[3],
         packed=bool(flags & _PACKED),
-        alpha=_channel_content('alpha', alpha),
-        red=_channel_content('red', red),
-        green=_channel_content('green', green),
-        blue=_channel_content('blue', blue),
+        alpha=_channel_content('alpha', row[6]),
+        red=_channel_content('red', row[7]),
+        green=_channel_content('green', row[8]),
+        blue=_channel_content('blue', row[9]),
     )
     return layout, page_count
 
@@ -196,28 +188,22 @@ def _read_chars(block: memoryview[int]) -> dict[int, Glyph]:
     if len(block) % _CHAR.size:
         raise ValueError('Incomplete character record')
     chars: dict[int, Glyph] = {}
-    for record in _CHAR.iter_unpack(block):
-        (
-            raw_id,
-            x, y, width, height,
-            x_offset, y_offset, x_advance,
-            page, mask,
-        ) = record  # fmt: skip
-        code = _read_id(raw_id)
+    for row in _CHAR.iter_unpack(block):
+        code = _read_id(row[0])
         try:
-            channel = Channel(mask)
+            channel = Channel(row[9])
         except ValueError as error:
             error.add_note(f'chars[{code}].channel')
             raise
         glyph = Glyph(
-            x=x,
-            y=y,
-            width=width,
-            height=height,
-            x_offset=x_offset,
-            y_offset=y_offset,
-            x_advance=x_advance,
-            page=page,
+            x=row[1],
+            y=row[2],
+            width=row[3],
+            height=row[4],
+            x_offset=row[5],
+            y_offset=row[6],
+            x_advance=row[7],
+            page=row[8],
             channel=channel,
         )
         add_char(chars, code, glyph)
