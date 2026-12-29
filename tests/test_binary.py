@@ -1,6 +1,7 @@
 """BMFont v3 wire examples independent of the library's struct definitions."""
 
 from io import BytesIO
+from struct import error as StructError
 
 import pytest
 
@@ -222,39 +223,64 @@ def test_invalid_channel_content_reports_the_channel(index: int, name: str) -> N
 
 
 @pytest.mark.parametrize(
-    ('field', 'value', 'expected'),
+    ('field', 'value'),
     [
-        ('aa', 256, 'aa=256'),
-        ('charset', '256', 'charset=256'),
-        ('outline', 256, 'outline=256'),
-        ('padding', (0, 0, 256, 0), 'padding_bottom=256'),
-        ('spacing', (0, 256), 'spacing_vertical=256'),
+        ('size', 32768),
+        ('height_percent', 65536),
+        ('aa', 256),
+        ('charset', '256'),
+        ('outline', 256),
+        ('padding', (0, 0, 256, 0)),
+        ('spacing', (0, 256)),
     ],
 )
-def test_invalid_byte_identifies_the_generation_setting(
-    field: str, value: object, expected: str
-) -> None:
+def test_binary_info_overflow_includes_record_before_writing(field: str, value: object) -> None:
     font = bmfont.loads(_BINARY)
     setattr(font.info, field, value)
-    with pytest.raises(ValueError, match=expected):
-        bmfont.dumps(font, fmt='binary')
+    font.validate()
+    target = BytesIO(b'unchanged')
+    with pytest.raises(StructError) as exc:
+        bmfont.dump(font, target, fmt='binary')
+    assert any(repr(font.info) in note for note in exc.value.__notes__)
+    assert target.getvalue() == b'unchanged'
 
 
-@pytest.mark.parametrize('field', ['x_offset', 'y_offset', 'x_advance'])
-def test_signed_overflow_identifies_the_metric_and_character(field: str) -> None:
+@pytest.mark.parametrize('field', ['page_width', 'pages'])
+def test_common_overflow_includes_layout_and_page_count(field: str) -> None:
     font = bmfont.loads(_BINARY)
-    setattr(font.chars[-1], field, 32768)
-    with pytest.raises(ValueError, match=f'{field}=32768') as exc:
+    if field == 'pages':
+        font.pages = ['a.png'] * 65536
+    else:
+        font.layout.page_width = 65536
+    with pytest.raises(StructError) as exc:
         bmfont.dumps(font, fmt='binary')
-    assert 'chars[-1]' in exc.value.__notes__
+    notes = '\n'.join(exc.value.__notes__)
+    assert repr(font.layout) in notes
+    assert f'pages = {len(font.pages)}' in notes
 
 
-def test_kerning_overflow_identifies_the_field_and_pair() -> None:
+@pytest.mark.parametrize(
+    ('field', 'value'),
+    [('x_offset', -32769), ('y_offset', 32768), ('x_advance', 32768)],
+)
+def test_signed_overflow_includes_character_id_and_glyph(field: str, value: int) -> None:
     font = bmfont.loads(_BINARY)
-    font.kernings[65, 86] = -32769
-    with pytest.raises(ValueError, match='amount=-32769') as exc:
+    glyph = font.chars[-1]
+    setattr(glyph, field, value)
+    target = BytesIO(b'unchanged')
+    with pytest.raises(StructError) as exc:
+        bmfont.dump(font, target, fmt='binary')
+    assert any('chars[-1]' in note and repr(glyph) in note for note in exc.value.__notes__)
+    assert target.getvalue() == b'unchanged'
+
+
+@pytest.mark.parametrize('second, amount', [(86, -32769), (1 << 32, 1)])
+def test_kerning_overflow_includes_pair_and_amount(second: int, amount: int) -> None:
+    font = bmfont.loads(_BINARY)
+    font.kernings[65, second] = amount
+    with pytest.raises(StructError) as exc:
         bmfont.dumps(font, fmt='binary')
-    assert 'kernings[65, 86]' in exc.value.__notes__
+    assert f'kernings[65, {second}] = {amount}' in exc.value.__notes__
 
 
 def test_name_encoding_errors_identify_the_source() -> None:
@@ -280,30 +306,17 @@ def test_binary_page_reference_can_be_repaired() -> None:
 
 
 @pytest.mark.parametrize(
-    ('section', 'field', 'value'),
+    ('field', 'value'),
     [
-        ('info', 'size', 32768),
-        ('info', 'aa', 256),
-        ('info', 'height_percent', 65536),
-        ('info', 'padding', (0, 0, 256, 0)),
-        ('info', 'charset', 'unknown'),
-        ('info', 'charset', '256'),
-        ('info', 'face', 'a\0b'),
-        ('layout', 'page_width', 65536),
-        ('glyph', 'x_offset', -32769),
-        ('glyph', 'x_advance', 32768),
-        ('font', 'pages', ['x.png', '左.png']),
-        ('font', 'pages', ['x.png', '\0.png']),
-        ('font', 'kernings', {(65, 86): -32769}),
-        ('font', 'kernings', {(65, 1 << 32): 1}),
+        ('charset', 'unknown'),
+        ('face', 'a\0b'),
+        ('pages', ['x.png', '左.png']),
+        ('pages', ['x.png', '\0.png']),
     ],
 )
-def test_nonrepresentable_fields_fail_before_writing(
-    section: str, field: str, value: object
-) -> None:
+def test_nonrepresentable_names_fail_before_writing(field: str, value: object) -> None:
     font = bmfont.loads(_BINARY)
-    obj = dict(info=font.info, layout=font.layout, glyph=font.chars[-1], font=font)[section]
-    setattr(obj, field, value)
+    setattr(font if field == 'pages' else font.info, field, value)
     font.validate()
     stream = BytesIO(b'unchanged')
     with pytest.raises(ValueError):
@@ -318,13 +331,21 @@ def test_page_index_has_a_narrower_range_than_page_count() -> None:
     assert bmfont.loads(bmfont.dumps(font, fmt='binary')) == font
     font.chars[-1].page = 256
     font.validate()
-    with pytest.raises(ValueError, match='chars'):
+    with pytest.raises(StructError, match='chars'):
         bmfont.dumps(font, fmt='binary')
 
 
-@pytest.mark.parametrize('code', [-2, 0xFFFFFFFF, 1 << 32])
-def test_ids_cannot_wrap_or_alias_the_missing_character(code: int) -> None:
+@pytest.mark.parametrize('code', [-2, 1 << 32])
+def test_out_of_range_character_ids_cannot_wrap(code: int) -> None:
     font = bmfont.loads(_BINARY)
     font.chars[code] = font.chars[131072]
-    with pytest.raises(ValueError):
+    with pytest.raises(StructError) as exc:
+        bmfont.dumps(font, fmt='binary')
+    assert any(f'chars[{code}]' in note for note in exc.value.__notes__)
+
+
+def test_reserved_id_cannot_alias_the_missing_character() -> None:
+    font = bmfont.loads(_BINARY)
+    font.chars[0xFFFFFFFF] = font.chars[131072]
+    with pytest.raises(ValueError, match='reserved'):
         bmfont.dumps(font, fmt='binary')

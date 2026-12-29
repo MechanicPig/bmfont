@@ -6,74 +6,17 @@ https://www.angelcode.com/products/bmfont/doc/file_format.html
 from collections.abc import Iterable
 from enum import IntEnum
 from io import BytesIO
-from struct import Struct, error as StructError, pack
+from struct import Struct, error as StructError
 
 from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Glyph
 
 MAGIC = b'BMF'
 _VERSION = 3
-
-
-class _Record:
-    """A little-endian record with a name for each integer field."""
-
-    def __init__(self, **fields: str) -> None:
-        self.struct = Struct('<' + ''.join(fields.values()))
-        self._fields = fields
-
-    def pack(self, *values: int) -> bytes:
-        try:
-            return self.struct.pack(*values)
-        except StructError as error:
-            # Let struct identify the bad field only when the whole record fails.
-            for (name, fmt), value in zip(self._fields.items(), values, strict=True):
-                try:
-                    pack('<' + fmt, value)
-                except StructError as cause:
-                    raise ValueError(f'{name}={value}: {cause}') from cause
-            raise ValueError(str(error)) from error
-
-
-_HEADER = _Record(tag='B', size='I')
-_INFO = _Record(
-    size='h',
-    flags='B',
-    charset='B',
-    height_percent='H',
-    aa='B',
-    padding_top='B',
-    padding_right='B',
-    padding_bottom='B',
-    padding_left='B',
-    spacing_horizontal='B',
-    spacing_vertical='B',
-    outline='B',
-)
-_COMMON = _Record(
-    line_height='H',
-    baseline='H',
-    page_width='H',
-    page_height='H',
-    pages='H',
-    flags='B',
-    alpha='B',
-    red='B',
-    green='B',
-    blue='B',
-)
-_CHAR = _Record(
-    id='I',
-    x='H',
-    y='H',
-    width='H',
-    height='H',
-    x_offset='h',
-    y_offset='h',
-    x_advance='h',
-    page='B',
-    channel='B',
-)
-_KERNING = _Record(first='I', second='I', amount='h')
+_HEADER = Struct('<BI')
+_INFO = Struct('<hBBH8B')
+_COMMON = Struct('<5H5B')
+_CHAR = Struct('<I4H3h2B')
+_KERNING = Struct('<IIh')
 
 
 class _Block(IntEnum):
@@ -128,16 +71,16 @@ def _blocks(data: bytes) -> dict[_Block, memoryview[int]]:
     view = memoryview(data)
     pos = 4
     while pos < len(data):
-        if len(data) - pos < _HEADER.struct.size:
+        if len(data) - pos < _HEADER.size:
             raise ValueError(f'Truncated block header at offset {pos}')
-        tag, size = _HEADER.struct.unpack_from(view, pos)
+        tag, size = _HEADER.unpack_from(view, pos)
         try:
             kind = _Block(tag)
         except ValueError as error:
             raise ValueError(f'Unknown block {tag} at offset {pos}') from error
         if kind in blocks:
             raise ValueError(f'Duplicate {kind.name} block')
-        pos += _HEADER.struct.size
+        pos += _HEADER.size
         end = pos + size
         if end > len(data):
             raise ValueError(f'Truncated {kind.name} block at offset {pos}')
@@ -181,14 +124,14 @@ def _encode_name(name: str, encoding: str) -> bytes:
 
 
 def _read_info(block: memoryview[int], encoding: str) -> FontInfo:
-    if len(block) <= _INFO.struct.size:
+    if len(block) <= _INFO.size:
         raise ValueError('Incomplete info block')
     size, flags, charset, stretch, aa, top, right, bottom, left, dx, dy, outline = (
-        _INFO.struct.unpack_from(block)
+        _INFO.unpack_from(block)
     )
     if flags & 0x07:
         raise ValueError('Reserved info flags must be zero')
-    (face,) = _read_names(block[_INFO.struct.size :], 1, encoding)
+    (face,) = _read_names(block[_INFO.size :], 1, encoding)
     unicode = bool(flags & _UNICODE)
     return FontInfo(
         face=face,
@@ -215,11 +158,9 @@ def _channel_content(name: str, value: int) -> ChannelContent:
 
 
 def _read_common(block: memoryview[int]) -> tuple[FontLayout, int]:
-    if len(block) != _COMMON.struct.size:
-        raise ValueError(f'Expected a {_COMMON.struct.size}-byte common block, got {len(block)}')
-    line_height, base, width, height, count, flags, alpha, red, green, blue = _COMMON.struct.unpack(
-        block
-    )
+    if len(block) != _COMMON.size:
+        raise ValueError(f'Expected a {_COMMON.size}-byte common block, got {len(block)}')
+    line_height, base, width, height, count, flags, alpha, red, green, blue = _COMMON.unpack(block)
     if flags & ~_PACKED:
         raise ValueError('Reserved common flags must be zero')
     layout = FontLayout(
@@ -241,9 +182,9 @@ def _read_id(code: int) -> int:
 
 
 def _read_chars(font: Font, block: memoryview[int]) -> None:
-    if len(block) % _CHAR.struct.size:
+    if len(block) % _CHAR.size:
         raise ValueError('Incomplete character record')
-    for code, x, y, w, h, dx, dy, advance, page, mask in _CHAR.struct.iter_unpack(block):
+    for code, x, y, w, h, dx, dy, advance, page, mask in _CHAR.iter_unpack(block):
         code = _read_id(code)
         if code in font.chars:
             raise ValueError(f'Duplicate character id={code}')
@@ -266,9 +207,9 @@ def _read_chars(font: Font, block: memoryview[int]) -> None:
 
 
 def _read_kernings(font: Font, block: memoryview[int]) -> None:
-    if len(block) % _KERNING.struct.size:
+    if len(block) % _KERNING.size:
         raise ValueError('Incomplete kerning record')
-    for first, second, amount in _KERNING.struct.iter_unpack(block):
+    for first, second, amount in _KERNING.iter_unpack(block):
         pair = _read_id(first), _read_id(second)
         if pair in font.kernings:
             raise ValueError(f'Duplicate kerning pair {pair}')
@@ -308,16 +249,20 @@ def _encode_info(info: FontInfo, encoding: str) -> bytes:
         | (_BOLD if info.bold else 0)
         | (_FIXED_HEIGHT if info.fixed_height else 0)
     )
-    fields = _INFO.pack(
-        info.size,
-        flags,
-        _charset_id(info.charset),
-        info.height_percent,
-        info.aa,
-        *info.padding,
-        *info.spacing,
-        info.outline,
-    )
+    try:
+        fields = _INFO.pack(
+            info.size,
+            flags,
+            _charset_id(info.charset),
+            info.height_percent,
+            info.aa,
+            *info.padding,
+            *info.spacing,
+            info.outline,
+        )
+    except StructError as error:
+        error.add_note(f'info = {info!r}')
+        raise
     try:
         return fields + _encode_name(info.face, encoding)
     except ValueError as error:
@@ -327,18 +272,22 @@ def _encode_info(info: FontInfo, encoding: str) -> bytes:
 
 def _encode_common(font: Font) -> bytes:
     layout = font.layout
-    return _COMMON.pack(
-        layout.line_height,
-        layout.baseline,
-        layout.page_width,
-        layout.page_height,
-        len(font.pages),
-        _PACKED if layout.packed else 0,
-        layout.alpha.value,
-        layout.red.value,
-        layout.green.value,
-        layout.blue.value,
-    )
+    try:
+        return _COMMON.pack(
+            layout.line_height,
+            layout.baseline,
+            layout.page_width,
+            layout.page_height,
+            len(font.pages),
+            _PACKED if layout.packed else 0,
+            layout.alpha.value,
+            layout.red.value,
+            layout.green.value,
+            layout.blue.value,
+        )
+    except StructError as error:
+        error.add_note(f'layout = {layout!r}, pages = {len(font.pages)}')
+        raise
 
 
 def _encode_pages(pages: Iterable[str], encoding: str) -> bytes:
@@ -359,6 +308,14 @@ def _write_id(code: int) -> int:
     return _MISSING_ID if code == -1 else code
 
 
+def _block_header(kind: _Block, size: int) -> bytes:
+    try:
+        return _HEADER.pack(kind, size)
+    except StructError as error:
+        error.add_note(f'{kind.name} block, size = {size}')
+        raise
+
+
 def encode(font: Font, encoding: str) -> bytes:
     """Write canonical v3 blocks without truncating out-of-range model values."""
     _check_encoding(encoding)
@@ -371,10 +328,10 @@ def encode(font: Font, encoding: str) -> bytes:
         (_Block.COMMON, _encode_common(font)),
         (_Block.PAGES, _encode_pages(font.pages, encoding)),
     ):
-        write(_HEADER.pack(tag, len(block)))
+        write(_block_header(tag, len(block)))
         write(block)
 
-    write(_HEADER.pack(_Block.CHARS, len(font.chars) * _CHAR.struct.size))
+    write(_block_header(_Block.CHARS, len(font.chars) * _CHAR.size))
     pack_char = _CHAR.pack
     for code, glyph in font.chars.items():
         try:
@@ -392,17 +349,17 @@ def encode(font: Font, encoding: str) -> bytes:
                     glyph.channel.value,
                 )
             )
-        except ValueError as error:
-            error.add_note(f'chars[{code}]')
+        except (StructError, ValueError) as error:
+            error.add_note(f'chars[{code}] = {glyph!r}')
             raise
 
     if font.kernings:
-        write(_HEADER.pack(_Block.KERNINGS, len(font.kernings) * _KERNING.struct.size))
+        write(_block_header(_Block.KERNINGS, len(font.kernings) * _KERNING.size))
         pack_kerning = _KERNING.pack
         for (first, second), amount in font.kernings.items():
             try:
                 write(pack_kerning(_write_id(first), _write_id(second), amount))
-            except ValueError as error:
-                error.add_note(f'kernings[{first}, {second}]')
+            except (StructError, ValueError) as error:
+                error.add_note(f'kernings[{first}, {second}] = {amount!r}')
                 raise
     return out.getvalue()

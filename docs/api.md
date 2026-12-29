@@ -224,10 +224,17 @@ assert bmfont.loads(legacy, encoding='gbk') == localized
 - 字体名和页名以 NUL 结尾。页名数量须等于 `common.pages`，每个页名按所选编码转换后的字节数须相同。页号由排列顺序决定。
 - 字符 ID 和字偶两端的 ID 用 32 位无符号整数保存。按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)的缺字约定，`0xFFFFFFFF` 对应模型中的 `-1`。其余 ID 范围为 `0` 至 `0xFFFFFFFE`。
 - `charset` 按[生成器的字符集表](https://svn.code.sf.net/p/bmfont/code/trunk/source/unicode.cpp)在名称和单字节编号间转换。未知编号读为十进制字符串。空字符串和 `'ANSI'` 都写为编号 0，读取 0 时根据 `unicode` 分别返回 `''`（开启）或 `'ANSI'`（关闭）。其他编号保留，即使启用了 Unicode。
-- 字号、绘制偏移、推进距离和字偶调整量使用有符号 16 位整数。行高、基线、页面宽高、页数、矩形坐标及尺寸和高度百分比使用无符号 16 位整数。页索引、超采样等级、边距、间距和描边厚度使用无符号 8 位整数。超出字段范围时，二进制写出会抛出 `ValueError`。
+- 字号、绘制偏移、推进距离和字偶调整量使用有符号 16 位整数。行高、基线、页面宽高、页数、矩形坐标及尺寸和高度百分比使用无符号 16 位整数。页索引、超采样等级、边距、间距和描边厚度使用无符号 8 位整数。
 - 二进制独有的 `fixed_height` 为真时，文本和 XML 写出会抛出 `ValueError`。若允许丢弃该标志，可在转换前显式设置 `font.info.fixed_height = False`。
 
-二进制读取遇到非法通道时会指出具体通道，例如 `layout.red=5`。写出时的数值越界错误包含字段、实际值和范围。字形及字偶记录还会附上位置注释，例如 `x_offset=32768` 对应 `chars[65]`，`amount=-32769` 对应 `kernings[65, 86]`。
+二进制读取遇到非法通道时会指出具体通道，例如 `layout.red=5`。写出时，模型校验失败、使用保留 ID 等问题会触发 `ValueError`。通过校验后，若整数超出二进制字段的范围，`dump()` 和 `dumps()` 会保留标准库的 `struct.error`，通过 `add_note()` 附上出错的记录。
+
+例如，把上例中 `binary_font.chars[65].x_offset` 改为 `65536` 再写出，就可以对照标准库提示的范围检查整条字形记录。程序可以通过 `error.__notes__` 读取附注。
+
+```text
+struct.error: 'h' format requires -32768 <= number <= 32767
+chars[65] = Glyph(x=0, y=0, width=16, height=24, x_offset=65536, y_offset=4, x_advance=19, page=1, channel=<Channel.ALL: 15>)
+```
 
 ### 写出规则
 
