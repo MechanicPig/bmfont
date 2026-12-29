@@ -25,7 +25,7 @@ class ChannelContent(Enum):
 
 
 @dataclass
-class Info:
+class FontInfo:
     """Source font and generation settings.
 
     height_percent is 100 for the original height. Padding is ordered top,
@@ -48,8 +48,8 @@ class Info:
 
 
 @dataclass(kw_only=True)
-class Common:
-    """Line metrics, texture dimensions and channel contents shared by all glyphs.
+class FontLayout:
+    """Line metrics, texture dimensions and channel contents from the common section.
 
     The baseline is measured in pixels from the top of the line.
     """
@@ -92,8 +92,8 @@ class Font:
     pairs are dictionary keys. Supplied containers are retained by reference.
     """
 
-    info: Info
-    common: Common
+    info: FontInfo
+    layout: FontLayout
     _: KW_ONLY
     pages: list[str] = field(default_factory=list)
     chars: dict[int, Glyph] = field(default_factory=dict)

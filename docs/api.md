@@ -13,8 +13,8 @@ import bmfont
 from bmfont import ChannelContent as CC
 
 font = bmfont.Font(
-    bmfont.Info('Example', 32),
-    bmfont.Common(
+    info=bmfont.FontInfo('Example', 32),
+    layout=bmfont.FontLayout(
         line_height=36,
         baseline=28,
         page_width=256,
@@ -42,19 +42,19 @@ font.kernings[ord('A'), ord('V')] = -2
 filename = font.pages[font.chars[ord('A')].page]
 ```
 
-`Font`、`Info`、`Common`、`Glyph` 都是可变数据类，按字段值判等，不可哈希。构造器接受类型标注对应的 Python 值。给属性赋值没有隐式解析、补全或联动。每个字体默认有独立的空列表和空字典，显式传入的容器和对象按引用保存。
+`Font`、`FontInfo`、`FontLayout`、`Glyph` 都是可变数据类，按字段值判等，不可哈希。构造器接受类型标注对应的 Python 值。给属性赋值没有隐式解析、补全或联动。每个字体默认有独立的空列表和空字典，显式传入的容器和对象按引用保存。
 
 | Font 字段 | 类型 | 语义 |
 |---|---|---|
-| `info` | `Info` | 源字体和生成设置 |
-| `common` | `Common` | 行高、基线、页面尺寸和通道用途 |
+| `info` | `FontInfo` | 源字体和生成设置，对应 XML 的 `<info>` |
+| `layout` | `FontLayout` | 行高、基线、页面尺寸和通道用途，对应 XML 的 `<common>` |
 | `pages` | `list[str]` | 按页号排列的贴图文件名，保留原始路径字符串 |
 | `chars` | `dict[int, Glyph]` | 字符 ID 到字形矩形、排版数据和贴图引用 |
 | `kernings` | `dict[tuple[int, int], int]` | 有方向的字符 ID 对到有符号的间距调整量 |
 
 ### 构造默认值
 
-`Info` 只需提供 `face` 和 `size`。其他生成参数可按需用关键字覆盖，例如 `Info('Example', 32, aa=4)`。
+`FontInfo` 只需提供 `face` 和 `size`。其他生成参数可按需用关键字覆盖，例如 `bmfont.FontInfo('Example', 32, aa=4)`。
 
 | 字段 | 默认值 |
 |---|---|
@@ -67,7 +67,7 @@ filename = font.pages[font.chars[ord('A')].page]
 | `spacing` | `(1, 1)` |
 | `outline` | `0` |
 
-`Common` 仅为 `packed` 提供默认值 `False`。即使没有分通道打包，也需要按贴图实际布局指定四个通道的内容。上例把字形存入透明度通道，三个颜色通道恒为一。
+`FontLayout` 仅为 `packed` 提供默认值 `False`。即使没有分通道打包，也需要按贴图实际布局指定四个通道的内容。上例把字形存入透明度通道，三个颜色通道恒为一。
 
 `Glyph.channel` 默认为 `Channel.ALL`。只使用单个通道时可指定 `channel=Channel.ALPHA` 等值。单页字体也需显式传入 `page=0`。
 

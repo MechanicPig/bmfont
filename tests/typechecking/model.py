@@ -8,6 +8,8 @@ import bmfont
 
 
 def edit(font: bmfont.Font) -> None:
+    assert_type(font.info, bmfont.FontInfo)
+    assert_type(font.layout, bmfont.FontLayout)
     assert_type(font.pages, list[str])
     glyph = assert_type(font.chars[ord('A')], bmfont.Glyph)
     assert_type(glyph.page, int)
@@ -15,13 +17,13 @@ def edit(font: bmfont.Font) -> None:
     assert_type(font.pages[glyph.page], str)
     assert_type(font.info.charset, str)
     assert_type(font.info.height_percent, int)
-    assert_type(font.common.baseline, int)
-    assert_type(font.common.page_width, int)
-    assert_type(font.common.page_height, int)
-    assert_type(font.common.packed, bool)
-    assert_type(font.common.alpha, bmfont.ChannelContent)
+    assert_type(font.layout.baseline, int)
+    assert_type(font.layout.page_width, int)
+    assert_type(font.layout.page_height, int)
+    assert_type(font.layout.packed, bool)
+    assert_type(font.layout.alpha, bmfont.ChannelContent)
     assert_type(font.kernings.get((ord('A'), ord('V')), 0), int)
-    font.common.alpha = bmfont.ChannelContent.GLYPH
+    font.layout.alpha = bmfont.ChannelContent.GLYPH
     glyph.channel = bmfont.Channel.RED | bmfont.Channel.ALPHA
     assert_type(glyph.channel & bmfont.Channel.ALPHA, bmfont.Channel)
     assert_type(bmfont.Channel.RED in glyph.channel, bool)

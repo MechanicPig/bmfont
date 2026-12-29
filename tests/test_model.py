@@ -9,8 +9,8 @@ import bmfont
 
 def make_font() -> bmfont.Font:
     return bmfont.Font(
-        bmfont.Info('Example', 32),
-        bmfont.Common(
+        info=bmfont.FontInfo('Example', 32),
+        layout=bmfont.FontLayout(
             line_height=36,
             baseline=28,
             page_width=128,
@@ -23,8 +23,8 @@ def make_font() -> bmfont.Font:
     )
 
 
-def test_info_defaults_for_new_fonts() -> None:
-    assert bmfont.Info('Example', 32) == bmfont.Info(
+def test_font_info_defaults() -> None:
+    assert bmfont.FontInfo('Example', 32) == bmfont.FontInfo(
         'Example',
         32,
         bold=False,
@@ -42,12 +42,12 @@ def test_info_defaults_for_new_fonts() -> None:
 
 @pytest.mark.parametrize('field', ['alpha', 'red', 'green', 'blue'])
 def test_unpacked_font_still_requires_each_channel_content(field: str) -> None:
-    common = make_font().common
-    assert common.packed is False
-    attrs = asdict(common)
+    layout = make_font().layout
+    assert layout.packed is False
+    attrs = asdict(layout)
     del attrs[field]
     with pytest.raises(TypeError, match=field):
-        bmfont.Common(**attrs)
+        bmfont.FontLayout(**attrs)
 
 
 def test_edit_by_character_id_and_page_index() -> None:
