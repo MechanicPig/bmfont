@@ -1,9 +1,9 @@
 """AngelCode BMFont XML records and their mapping to the editable model."""
 
+import operator as op
 import re
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
-from operator import index
 from xml.etree import ElementTree as ET
 
 from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Glyph
@@ -189,7 +189,7 @@ def _text(value: str, field: str) -> str:
 
 
 def _decimal(value: int) -> str:
-    return str(index(value))
+    return str(op.index(value))
 
 
 def encode(font: Font) -> bytes:
