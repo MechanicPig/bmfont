@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from io import BytesIO, StringIO
 
 from . import _records
-from .model import Font
+from .model import Font, Glyph
 
 _FIELD = re.compile(r'(\w+)[ \t]*=[ \t]*("[^"]*"|[^ \t"=]+)(?:[ \t]+|$)', re.ASCII)
 _UNQUOTABLE = re.compile(r'["\r\n\0\ud800-\udfff]')
@@ -49,31 +49,34 @@ def _header[T](rows: _Rows, expected: str, parse: Callable[[dict[str, str]], T])
         return parse(attrs)
 
 
-def decode(data: bytes | str) -> Font:
+def decode[F: Font](cls: type[F], data: bytes | str) -> F:
     """Read the two headers, pages, characters and optional kerning pairs in order."""
     text = data.decode('utf-8-sig') if isinstance(data, bytes) else data
     rows = _iter_rows(text)
     info = _header(rows, 'info', _records.read_info)
-    font = Font(info, _header(rows, 'common', _records.read_layout))
+    layout = _header(rows, 'common', _records.read_layout)
 
+    pages: list[str] = []
+    chars: dict[int, Glyph] = {}
+    kernings: dict[tuple[int, int], int] = {}
     section = 'pages'
     for lineno, tag, attrs in rows:
         with _records.attributes(f'line {lineno}: {tag}', attrs):
             match section, tag:
                 case 'pages', 'page':
-                    _records.add_page(font, attrs)
+                    _records.add_page(pages, attrs)
                 case ('pages', 'chars') | ('chars', 'kernings'):
                     _records.check_count(attrs)
                     section = tag
                 case 'chars', 'char':
-                    _records.add_char(font, attrs)
+                    _records.add_char(chars, attrs)
                 case 'kernings', 'kerning':
-                    _records.add_kerning(font, attrs)
+                    _records.add_kerning(kernings, attrs)
                 case _:
                     raise ValueError(f'Unexpected record in {section} section')
     if section == 'pages':
         raise ValueError('Missing chars record')
-    return font
+    return cls(info, layout, pages=pages, chars=chars, kernings=kernings)
 
 
 def _quote(value: str, field: str) -> str:

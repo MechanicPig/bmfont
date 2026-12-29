@@ -101,18 +101,18 @@ def read_layout(attrs: dict[str, str]) -> FontLayout:
     )
 
 
-def add_page(font: Font, attrs: dict[str, str]) -> None:
+def add_page(pages: list[str], attrs: dict[str, str]) -> None:
     page = _take(attrs, 'id')
-    if page != len(font.pages):
-        raise ValueError(f'Expected id={len(font.pages)}, got {page}')
-    font.pages.append(attrs.pop('file'))
+    if page != len(pages):
+        raise ValueError(f'Expected id={len(pages)}, got {page}')
+    pages.append(attrs.pop('file'))
 
 
-def add_char(font: Font, attrs: dict[str, str]) -> None:
+def add_char(chars: dict[int, Glyph], attrs: dict[str, str]) -> None:
     code = _take(attrs, 'id')
-    if code in font.chars:
+    if code in chars:
         raise ValueError(f'Duplicate character id={code}')
-    font.chars[code] = Glyph(
+    chars[code] = Glyph(
         x=_take(attrs, 'x'),
         y=_take(attrs, 'y'),
         width=_take(attrs, 'width'),
@@ -125,11 +125,11 @@ def add_char(font: Font, attrs: dict[str, str]) -> None:
     )
 
 
-def add_kerning(font: Font, attrs: dict[str, str]) -> None:
+def add_kerning(kernings: dict[tuple[int, int], int], attrs: dict[str, str]) -> None:
     pair = _take(attrs, 'first'), _take(attrs, 'second')
-    if pair in font.kernings:
+    if pair in kernings:
         raise ValueError(f'Duplicate kerning pair {pair}')
-    font.kernings[pair] = _take(attrs, 'amount')
+    kernings[pair] = _take(attrs, 'amount')
 
 
 def _decimal(value: int) -> str:

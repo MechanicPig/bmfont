@@ -181,19 +181,20 @@ def _read_id(code: int) -> int:
     return -1 if code == _MISSING_ID else code
 
 
-def _read_chars(font: Font, block: memoryview[int]) -> None:
+def _read_chars(block: memoryview[int]) -> dict[int, Glyph]:
     if len(block) % _CHAR.size:
         raise ValueError('Incomplete character record')
+    chars: dict[int, Glyph] = {}
     for code, x, y, w, h, dx, dy, advance, page, mask in _CHAR.iter_unpack(block):
         code = _read_id(code)
-        if code in font.chars:
+        if code in chars:
             raise ValueError(f'Duplicate character id={code}')
         try:
             channel = Channel(mask)
         except ValueError as error:
             error.add_note(f'chars[{code}].channel')
             raise
-        font.chars[code] = Glyph(
+        chars[code] = Glyph(
             x=x,
             y=y,
             width=w,
@@ -204,30 +205,31 @@ def _read_chars(font: Font, block: memoryview[int]) -> None:
             page=page,
             channel=channel,
         )
+    return chars
 
 
-def _read_kernings(font: Font, block: memoryview[int]) -> None:
+def _read_kernings(block: memoryview[int]) -> dict[tuple[int, int], int]:
     if len(block) % _KERNING.size:
         raise ValueError('Incomplete kerning record')
+    kernings: dict[tuple[int, int], int] = {}
     for first, second, amount in _KERNING.iter_unpack(block):
         pair = _read_id(first), _read_id(second)
-        if pair in font.kernings:
+        if pair in kernings:
             raise ValueError(f'Duplicate kerning pair {pair}')
-        font.kernings[pair] = amount
+        kernings[pair] = amount
+    return kernings
 
 
-def decode(data: bytes, encoding: str) -> Font:
+def decode[F: Font](cls: type[F], data: bytes, encoding: str) -> F:
     """Read a v3 descriptor without validating editable layout values."""
     blocks = _blocks(data)
     _check_encoding(encoding)
     info = _read_info(blocks[_Block.INFO], encoding)
     layout, count = _read_common(blocks[_Block.COMMON])
     pages = _read_names(blocks[_Block.PAGES], count, encoding)
-    font = Font(info, layout, pages=pages)
-    _read_chars(font, blocks[_Block.CHARS])
-    if _Block.KERNINGS in blocks:
-        _read_kernings(font, blocks[_Block.KERNINGS])
-    return font
+    chars = _read_chars(blocks[_Block.CHARS])
+    kernings = _read_kernings(blocks[_Block.KERNINGS]) if _Block.KERNINGS in blocks else {}
+    return cls(info, layout, pages=pages, chars=chars, kernings=kernings)
 
 
 def _charset_id(name: str) -> int:

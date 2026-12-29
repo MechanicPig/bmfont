@@ -144,41 +144,48 @@ font.validate()
 
 ## 描述文件读写
 
-[四个函数](../src/bmfont/codec.py)都从 `bmfont` 顶层导出。格式参数 `fmt` 只能按关键字传入。`bmfont.Format` 是 `Literal['xml', 'text', 'binary']` 的类型别名。读取默认按内容识别格式，显式指定时仅使用指定格式解析。写出默认使用 XML，转换为其他格式时传入 `fmt='text'` 或 `fmt='binary'`。
+通过 [`Font`](../src/bmfont/model.py) 的类方法从已有描述文件创建字体，通过实例方法写出当前字体。读取时默认按内容识别格式，也可以通过 `fmt` 指定唯一的解析格式。写出默认使用 XML，转换为其他格式时传入 `fmt='text'` 或 `fmt='binary'`。
 
 | 调用 | 输入 | 返回值 |
 |---|---|---|
-| `bmfont.load(fp, *, fmt=None, encoding=None)` | 可读二进制流 `io.Reader[bytes]` | `Font` |
-| `bmfont.loads(data, *, fmt=None, encoding=None)` | `bytes`，文本和 XML 也接受已解码的 `str` | `Font` |
-| `bmfont.dump(font, fp, *, fmt='xml', encoding='utf-8')` | 字体和可写二进制流 `io.Writer[bytes]` | `None` |
-| `bmfont.dumps(font, *, fmt='xml', encoding='utf-8')` | 字体 | `bytes` |
+| `Font.read(fp, /, *, fmt=None, encoding=None)` | 可读二进制流 `io.Reader[bytes]` | `Self` |
+| `Font.from_bytes(data, /, *, fmt=None, encoding=None)` | 描述文件的原始字节 `bytes` | `Self` |
+| `Font.from_string(text, /, *, fmt=None)` | 已解码的 XML 或文本 `str` | `Self` |
+| `font.write(fp, /, *, fmt='xml', encoding='utf-8')` | 可写二进制流 `io.Writer[bytes]` | `None` |
+| `font.to_bytes(*, fmt='xml', encoding='utf-8')` | 当前字体 | `bytes` |
 
-字体、数据和流按位置传入。`load()` 调用一次 `fp.read()`，`dump()` 调用一次 `fp.write(data)`。调用方应提供能从当前位置读到末尾或完整写入数据的流。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。
+数据和流按位置传入，`fmt` 和 `encoding` 只接受关键字参数。`bmfont.Format` 是 `Literal['xml', 'text', 'binary']` 的类型别名。`Font.from_string()` 只支持 `'xml'` 和 `'text'`，无需指定编码。
+
+三个读取方法都返回调用它们的类的实例。子类需要兼容 `Font` 的构造签名，构造时即可访问完整的页面、字形和字偶数据。
+
+`Font.read()` 调用一次 `fp.read()`，`font.write()` 调用一次 `fp.write(data)`。调用方应提供能从当前位置读到末尾或完整写入数据的流。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。
 
 下面从 XML 读取字体，修改推进距离，再把文本格式写入内存流。换成磁盘文件时分别用 `rb` 和 `wb` 打开。
 
 ```python
 from io import BytesIO
 
-data = bmfont.dumps(font)
-edited = bmfont.loads(data)
+from bmfont import Font
+
+data = font.to_bytes()
+edited = Font.from_bytes(data)
 edited.chars[ord('A')].x_advance += 1
 
 with BytesIO() as stream:
-    bmfont.dump(edited, stream, fmt='text')
+    edited.write(stream, fmt='text')
     stream.seek(0)
-    assert bmfont.load(stream) == edited
+    assert Font.read(stream) == edited
 
-text = bmfont.dumps(edited, fmt='text')
-xml = bmfont.dumps(bmfont.loads(text), fmt='xml')
-assert bmfont.loads(xml) == edited
+text = edited.to_bytes(fmt='text').decode('utf-8')
+xml = Font.from_string(text).to_bytes(fmt='xml')
+assert Font.from_bytes(xml) == edited
 ```
 
 ### 字符编码
 
 默认按 UTF-8 读写文本和二进制中的名称，XML 读取由标准库 `ElementTree` 处理编码声明。知道文件使用其他编码时，传入 `encoding`。库不会根据系统区域设置、`FontInfo.charset` 或字形内容猜测编码。同一串字节可能在多种编码下都有效。
 
-- 文本和 XML 的 `encoding` 作用于整份描述文件。读取时显式指定的编码优先于 XML 声明。对已解码的 `str` 再指定编码会触发 `TypeError`。读取 GBK 等 `ElementTree` 不能直接处理的多字节编码时，即使 XML 有声明也要指定编码。
+- 文本和 XML 的 `encoding` 作用于整份描述文件。读取时显式指定的编码优先于 XML 声明。读取 GBK 等 `ElementTree` 不能直接处理的多字节编码时，即使 XML 有声明也要指定编码。
 - 二进制的 `encoding` 只作用于字体名和页名。编码必须将 NUL 编为单个零字节，例如 UTF-8 或 GBK。UTF-16 和带签名的 `utf-8-sig` 不适用。
 - `encoding` 不改变字符 ID、`FontInfo.charset` 或磁盘上的文件名。生成器写入的页名和实际贴图名若有差异，仍需由调用方核对。
 
@@ -202,19 +209,19 @@ assert bmfont.loads(xml) == edited
 
 #### 二进制 v3
 
-[二进制编解码器](../src/bmfont/_binary.py)按 [AngelCode v3 布局](https://www.angelcode.com/products/bmfont/doc/file_format.html)处理小端字段。读取以 `BMF` 开头的字节时会检查版本号，仅支持版本 3。显式指定 `fmt='binary'` 时传入 `str` 会触发 `TypeError`。
+[二进制编解码器](../src/bmfont/_binary.py)按 [AngelCode v3 布局](https://www.angelcode.com/products/bmfont/doc/file_format.html)处理小端字段。使用 `Font.read()` 或 `Font.from_bytes()` 读取以 `BMF` 开头的字节时会检查版本号，仅支持版本 3。
 
 下面接着上面的编辑示例，给两页指定等长的文件名，再写出二进制描述。修改文件名只影响描述文件，贴图由调用方管理。
 
 ```python
 binary_font = replace(edited, pages=['sheet0.png', 'sheet1.png'])
-binary = bmfont.dumps(binary_font, fmt='binary')
+binary = binary_font.to_bytes(fmt='binary')
 assert binary.startswith(b'BMF\x03')
-assert bmfont.loads(binary) == binary_font
+assert Font.from_bytes(binary) == binary_font
 
 localized = replace(edited, pages=['字体0.png', '字体1.png'])
-legacy = bmfont.dumps(localized, fmt='binary', encoding='gbk')
-assert bmfont.loads(legacy, encoding='gbk') == localized
+legacy = localized.to_bytes(fmt='binary', encoding='gbk')
+assert Font.from_bytes(legacy, encoding='gbk') == localized
 ```
 
 文件必须包含 `info`、`common`、`pages`、`chars` 四个块，字偶块可省略。未知、重复、缺失或截断的块会触发 `ValueError`。字形和字偶记录分别占 20 和 10 字节，数量从块长度推导。
@@ -225,7 +232,7 @@ assert bmfont.loads(legacy, encoding='gbk') == localized
 - 字号、绘制偏移、推进距离和字偶调整量使用有符号 16 位整数。行高、基线、页面宽高、页数、矩形坐标及尺寸和高度百分比使用无符号 16 位整数。页索引、超采样等级、边距、间距和描边厚度使用无符号 8 位整数。
 - 二进制独有的 `fixed_height` 为真时，文本和 XML 写出会抛出 `ValueError`。若允许丢弃该标志，可在转换前显式设置 `font.info.fixed_height = False`。
 
-二进制读取遇到非法通道时会指出具体通道，例如 `layout.red=5`。写出时，模型校验失败、使用保留 ID 等问题会触发 `ValueError`。通过校验后，若整数超出二进制字段的范围，`dump()` 和 `dumps()` 会保留标准库的 `struct.error`，通过 `add_note()` 附上出错的记录。
+二进制读取遇到非法通道时会指出具体通道，例如 `layout.red=5`。写出时，模型校验失败、使用保留 ID 等问题会触发 `ValueError`。通过校验后，若整数超出二进制字段的范围，`font.write()` 和 `font.to_bytes()` 会保留标准库的 `struct.error`，通过 `add_note()` 附上出错的记录。
 
 例如，把上例中 `binary_font.chars[65].x_offset` 改为 `65536` 再写出，就可以对照标准库提示的范围检查整条字形记录。程序可以通过 `error.__notes__` 读取附注。
 
@@ -240,4 +247,4 @@ chars[65] = Glyph(x=0, y=0, width=16, height=24, x_offset=65536, y_offset=4, x_a
 
 文本使用 CRLF 换行，`face`、`charset` 和 `file` 用双引号包围。反斜杠没有转义含义。字段含双引号、回车或换行时，文本写出会抛出 `ValueError`，可改用 XML 保留这些字符。XML 输出带编码声明，无法直接编码的字符可由 `ElementTree` 写成数字字符引用。三种格式都拒绝 NUL 和孤立的代理码位，XML 还会拒绝其他非法 XML 字符。
 
-`dump()` 在写入前完成 `font.validate()` 和编码。底层 I/O 异常原样传递，已经写出的部分不会回滚。用 `wb` 打开文件会立即截断它，若希望先确认能否编码，可先调用 `dumps()`，再打开目标文件写入。
+`font.write()` 在写入前完成 `font.validate()` 和编码。底层 I/O 异常原样传递，已经写出的部分不会回滚。用 `wb` 打开文件会立即截断它，若希望先确认能否编码，可先调用 `font.to_bytes()`，再打开目标文件写入。

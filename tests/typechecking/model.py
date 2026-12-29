@@ -8,21 +8,25 @@ from typing import assert_type
 import bmfont
 
 
+class CustomFont(bmfont.Font):
+    pass
+
+
 def read_and_write(data: bytes, text: str) -> None:
-    font = assert_type(bmfont.load(BytesIO(data)), bmfont.Font)
-    assert_type(bmfont.loads(data), bmfont.Font)
-    assert_type(bmfont.loads(text), bmfont.Font)
-    assert_type(bmfont.dump(font, BytesIO()), None)
-    assert_type(bmfont.dumps(font), bytes)
+    font = assert_type(bmfont.Font.read(BytesIO(data)), bmfont.Font)
+    assert_type(bmfont.Font.from_bytes(data), bmfont.Font)
+    assert_type(bmfont.Font.from_string(text), bmfont.Font)
+    assert_type(font.write(BytesIO()), None)
+    assert_type(font.to_bytes(), bytes)
     fmt: bmfont.Format = 'text'
-    assert_type(bmfont.load(BytesIO(data), fmt=fmt), bmfont.Font)
-    assert_type(bmfont.loads(text, fmt=fmt), bmfont.Font)
-    assert_type(bmfont.dump(font, BytesIO(), fmt=fmt), None)
-    assert_type(bmfont.dumps(font, fmt=fmt), bytes)
-    assert_type(bmfont.load(BytesIO(data), encoding='gbk'), bmfont.Font)
-    assert_type(bmfont.loads(data, fmt='binary', encoding='gbk'), bmfont.Font)
-    assert_type(bmfont.dump(font, BytesIO(), encoding='gbk'), None)
-    assert_type(bmfont.dumps(font, fmt='binary', encoding='gbk'), bytes)
+    assert_type(CustomFont.read(BytesIO(data), fmt=fmt, encoding='gbk'), CustomFont)
+    assert_type(CustomFont.from_string(text, fmt=fmt), CustomFont)
+    assert_type(CustomFont.from_bytes(data, fmt='binary', encoding='gbk'), CustomFont)
+    assert_type(font.write(BytesIO(), fmt=fmt, encoding='gbk'), None)
+    assert_type(font.to_bytes(fmt='binary', encoding='gbk'), bytes)
+    bmfont.Font.from_bytes(text)  # pyright: ignore[reportArgumentType]
+    bmfont.Font.from_string(data)  # pyright: ignore[reportArgumentType]
+    bmfont.Font.from_string(text, fmt='binary')  # pyright: ignore[reportArgumentType]
 
 
 def edit(font: bmfont.Font) -> None:

@@ -7,7 +7,7 @@ from contextlib import AbstractContextManager
 from xml.etree import ElementTree as ET
 
 from . import _records
-from .model import Font
+from .model import Font, Glyph
 
 _INVALID_XML = re.compile(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
 
@@ -53,7 +53,7 @@ def _iter_records(section: ET.Element, tag: str) -> Iterator[ET.Element]:
         yield node
 
 
-def decode(data: bytes | str) -> Font:
+def decode[F: Font](cls: type[F], data: bytes | str) -> F:
     """Read the declared values without forcing a possibly broken layout to validate."""
     try:
         root = ET.fromstring(data)
@@ -64,19 +64,22 @@ def decode(data: bytes | str) -> Font:
     with _attributes(sections['info']) as attrs:
         info = _records.read_info(attrs)
     with _attributes(sections['common']) as attrs:
-        font = Font(info, _records.read_layout(attrs))
+        layout = _records.read_layout(attrs)
 
+    pages: list[str] = []
+    chars: dict[int, Glyph] = {}
+    kernings: dict[tuple[int, int], int] = {}
     for i, node in enumerate(_iter_records(sections['pages'], 'page')):
         with _attributes(node, i) as attrs:
-            _records.add_page(font, attrs)
+            _records.add_page(pages, attrs)
     for i, node in enumerate(_iter_records(sections['chars'], 'char')):
         with _attributes(node, i) as attrs:
-            _records.add_char(font, attrs)
+            _records.add_char(chars, attrs)
     if 'kernings' in sections:
         for i, node in enumerate(_iter_records(sections['kernings'], 'kerning')):
             with _attributes(node, i) as attrs:
-                _records.add_kerning(font, attrs)
-    return font
+                _records.add_kerning(kernings, attrs)
+    return cls(info, layout, pages=pages, chars=chars, kernings=kernings)
 
 
 def _string(value: str, field: str) -> str:
