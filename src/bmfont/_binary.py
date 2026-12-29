@@ -4,6 +4,7 @@ https://www.angelcode.com/products/bmfont/doc/file_format.html
 """
 
 from enum import IntEnum
+from io import BytesIO
 from struct import Struct, error as StructError
 
 from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Glyph
@@ -280,39 +281,42 @@ def _write_id(code: int) -> int:
 
 def encode(font: Font) -> bytes:
     """Write canonical v3 blocks without truncating out-of-range model values."""
-    out = bytearray(MAGIC)
-    out.append(_VERSION)
+    out = BytesIO()
+    out.write(MAGIC)
+    out.write(bytes([_VERSION]))
     for tag, block in (
         (_Block.INFO, _encode_info(font.info)),
         (_Block.COMMON, _encode_common(font)),
         (_Block.PAGES, _encode_pages(font.pages)),
     ):
-        out += _HEADER.pack(tag, len(block))
-        out += block
+        out.write(_HEADER.pack(tag, len(block)))
+        out.write(block)
 
-    out += _HEADER.pack(_Block.CHARS, len(font.chars) * _CHAR.size)
+    out.write(_HEADER.pack(_Block.CHARS, len(font.chars) * _CHAR.size))
     for code, glyph in font.chars.items():
         try:
-            out += _CHAR.pack(
-                _write_id(code),
-                glyph.x,
-                glyph.y,
-                glyph.width,
-                glyph.height,
-                glyph.x_offset,
-                glyph.y_offset,
-                glyph.x_advance,
-                glyph.page,
-                glyph.channel.value,
+            out.write(
+                _CHAR.pack(
+                    _write_id(code),
+                    glyph.x,
+                    glyph.y,
+                    glyph.width,
+                    glyph.height,
+                    glyph.x_offset,
+                    glyph.y_offset,
+                    glyph.x_advance,
+                    glyph.page,
+                    glyph.channel.value,
+                )
             )
         except StructError as error:
             raise ValueError(f'Invalid chars[{code}]: {error}') from error
 
     if font.kernings:
-        out += _HEADER.pack(_Block.KERNINGS, len(font.kernings) * _KERNING.size)
+        out.write(_HEADER.pack(_Block.KERNINGS, len(font.kernings) * _KERNING.size))
         for (first, second), amount in font.kernings.items():
             try:
-                out += _KERNING.pack(_write_id(first), _write_id(second), amount)
+                out.write(_KERNING.pack(_write_id(first), _write_id(second), amount))
             except StructError as error:
                 raise ValueError(f'Invalid kernings[{first}, {second}]: {error}') from error
-    return bytes(out)
+    return out.getvalue()
