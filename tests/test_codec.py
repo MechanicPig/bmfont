@@ -1,4 +1,4 @@
-"""BMFont's public XML interface, using descriptors independent of the encoder."""
+"""XML compatibility, stream handling and conversion between descriptor formats."""
 
 from enum import Enum
 from io import BytesIO
@@ -143,13 +143,48 @@ def test_counts_are_derived_from_actual_records() -> None:
     assert root.find('kernings') is None
 
 
-def test_empty_descriptor_roundtrips_without_implicit_pages() -> None:
+@pytest.mark.parametrize('fmt', ['xml', 'text'])
+def test_empty_descriptor_roundtrips_without_implicit_pages(fmt: bmfont.Format) -> None:
     font = bmfont.loads(_XML)
     font.pages.clear()
     font.chars.clear()
     font.kernings.clear()
     font.layout.page_width = font.layout.page_height = 0
-    assert bmfont.loads(bmfont.dumps(font)) == font
+    assert bmfont.loads(bmfont.dumps(font, fmt=fmt)) == font
+
+
+def test_convert_between_xml_and_text() -> None:
+    font = bmfont.loads(_XML, fmt='xml')
+    text = bmfont.dumps(font, fmt='text')
+    assert text.startswith('info face="雪 & 山"'.encode())
+    assert b'file="two & three.png"' in text
+    with ZipFile(BytesIO(), 'w') as archive:
+        with archive.open('font.fnt', 'w') as stream:
+            bmfont.dump(font, stream, fmt='text')
+        with archive.open('font.fnt') as stream:
+            converted = bmfont.load(stream)
+            assert not stream.closed
+    assert converted == font
+    assert list(converted.chars) == list(font.chars)
+    assert list(converted.kernings) == list(font.kernings)
+    assert bmfont.dumps(converted) == bmfont.dumps(font, fmt='xml')
+
+
+def test_explicit_format_disables_detection() -> None:
+    text = bmfont.dumps(bmfont.loads(_XML), fmt='text')
+    with pytest.raises(ValueError):
+        bmfont.loads(text, fmt='xml')
+    with pytest.raises(ValueError):
+        bmfont.loads(_XML, fmt='text')
+
+
+def test_unknown_format_fails_without_writing() -> None:
+    with pytest.raises(ValueError, match='other'):
+        bmfont.loads(_XML, fmt='other')  # pyright: ignore[reportArgumentType]
+    stream = BytesIO()
+    with pytest.raises(ValueError, match='other'):
+        bmfont.dump(bmfont.loads(_XML), stream, fmt='other')  # pyright: ignore[reportArgumentType]
+    assert not stream.getvalue()
 
 
 def test_streams_start_at_their_current_positions_and_remain_open_on_error() -> None:

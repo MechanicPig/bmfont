@@ -1,8 +1,8 @@
 # bmfont 的数据模型和公开接口
 
-`bmfont` 提供可编辑的 [Python 数据模型](../src/bmfont/model.py)和[XML 读写接口](#xml-读写)。设计以 [AngelCode BMFont 格式说明](https://www.angelcode.com/products/bmfont/doc/file_format.html)中的 XML 标签为基础。字体描述可以独立于贴图存在，构造和编辑模型都不打开图像。
+`bmfont` 提供可编辑的 [Python 数据模型](../src/bmfont/model.py)和[描述文件读写接口](#描述文件读写)，支持 [AngelCode BMFont](https://www.angelcode.com/products/bmfont/doc/file_format.html) 的文本与 XML 格式。字体描述可以独立于贴图存在，构造和编辑模型都不打开图像。
 
-格式说明列举了各标签的字段，没有为缺失的 XML 属性指定通用默认值。本库按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)输出的完整字段集建模。Python 构造器的默认值与 [XML 读取规则](#读取规则)分别定义。
+格式说明列举了各标签的字段，没有为缺失的属性指定通用默认值。本库按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)输出的完整字段集建模。Python 构造器的默认值与[读取规则](#读取规则)分别定义。
 
 ## 构造和编辑
 
@@ -46,8 +46,8 @@ filename = font.pages[font.chars[ord('A')].page]
 
 | Font 字段 | 类型 | 语义 |
 |---|---|---|
-| `info` | `FontInfo` | 源字体和生成设置，对应 XML 的 `<info>` |
-| `layout` | `FontLayout` | 行高、基线、页面尺寸和通道用途，对应 XML 的 `<common>` |
+| `info` | `FontInfo` | 源字体和生成设置，对应 `info` 记录 |
+| `layout` | `FontLayout` | 行高、基线、页面尺寸和通道用途，对应 `common` 记录 |
 | `pages` | `list[str]` | 按页号排列的贴图文件名，保留原始路径字符串 |
 | `chars` | `dict[int, Glyph]` | 字符 ID 到字形矩形、排版数据和贴图引用 |
 | `kernings` | `dict[tuple[int, int], int]` | 有方向的字符 ID 对到有符号的间距调整量 |
@@ -143,20 +143,20 @@ font.validate()
 
 校验以调用方遵守类型标注为前提。字号、绘制偏移和推进距离可以带符号，字形可以是零面积。校验不打开贴图，不要求字符 ID 是 Unicode 码点，也不检查某种文件编码的整数位宽。它能发现页号越界，但无法判断重排后仍在范围内的页号是否指向预期贴图。
 
-## XML 读写
+## 描述文件读写
 
-[四个函数](../src/bmfont/codec.py)都从 `bmfont` 顶层导出。当前仅支持 XML 格式的 BMFont 描述文件。
+[四个函数](../src/bmfont/codec.py)都从 `bmfont` 顶层导出。格式参数 `fmt` 只能按关键字传入。`bmfont.Format` 是 `Literal['xml', 'text']` 的类型别名。读取默认按内容识别格式，显式指定时仅使用指定格式解析。写出默认使用 XML，转换为文本时传入 `fmt='text'`。
 
 | 调用 | 输入 | 返回值 |
 |---|---|---|
-| `bmfont.load(fp)` | 可读二进制流 `io.Reader[bytes]` | `Font` |
-| `bmfont.loads(data)` | XML 字节 `bytes` 或已解码的 `str` | `Font` |
-| `bmfont.dump(font, fp)` | 字体和可写二进制流 `io.Writer[bytes]` | `None` |
-| `bmfont.dumps(font)` | 字体 | 带 XML 声明的 UTF-8 `bytes` |
+| `bmfont.load(fp, *, fmt=None)` | 可读二进制流 `io.Reader[bytes]` | `Font` |
+| `bmfont.loads(data, *, fmt=None)` | 字节 `bytes` 或已解码的 `str` | `Font` |
+| `bmfont.dump(font, fp, *, fmt='xml')` | 字体和可写二进制流 `io.Writer[bytes]` | `None` |
+| `bmfont.dumps(font, *, fmt='xml')` | 字体 | UTF-8 `bytes` |
 
-参数按位置传入。`load()` 调用一次 `fp.read()`，`dump()` 调用一次 `fp.write(data)`。调用方应提供能从当前位置读到末尾或完整写入数据的流。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。字节输入由标准库 `ElementTree` 根据 XML 编码解析。已有字符串直接交给 `loads()`。
+字体、数据和流按位置传入。`load()` 调用一次 `fp.read()`，`dump()` 调用一次 `fp.write(data)`。调用方应提供能从当前位置读到末尾或完整写入数据的流。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。
 
-下面用内存流演示修改推进距离。换成磁盘文件时分别用 `rb` 和 `wb` 打开。
+下面从 XML 读取字体，修改推进距离，再把文本格式写入内存流。换成磁盘文件时分别用 `rb` 和 `wb` 打开。
 
 ```python
 from io import BytesIO
@@ -166,24 +166,34 @@ edited = bmfont.loads(data)
 edited.chars[ord('A')].x_advance += 1
 
 with BytesIO() as stream:
-    bmfont.dump(edited, stream)
+    bmfont.dump(edited, stream, fmt='text')
     stream.seek(0)
     assert bmfont.load(stream) == edited
+
+text = bmfont.dumps(edited, fmt='text')
+xml = bmfont.dumps(bmfont.loads(text), fmt='xml')
+assert bmfont.loads(xml) == edited
 ```
 
 ### 读取规则
 
-根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。记录的属性见[字段映射](#字段映射)。整数使用 ASCII 十进制数字，可带正负号，不接受下划线。布尔值使用 `0` 或 `1`。
+[文本格式](../src/bmfont/_text.py)按 UTF-8 读取，接受可选的 BOM、空行和 CRLF、LF、CR 换行。其他编码的文件可以自行解码后将 `str` 传给 `loads()`。每行一条记录，顺序为 `info`、`common`、零条或多条 `page`、`chars`、零条或多条 `char`。如有字偶调整，在末尾添加 `kernings` 和对应的 `kerning` 记录。字段之间可用空格或制表符对齐，双引号内的空格、等号和反斜杠按原值读取。错误中的行号从 1 开始，包含空行。
+
+[XML 格式](../src/bmfont/_xml.py)的字节输入由标准库 `ElementTree` 根据 XML 编码解析。根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。错误中的 `char[0]` 表示第一条字形记录。
+
+两种格式共用[字段映射](#字段映射)。整数使用 ASCII 十进制数字，可带正负号，不接受下划线。布尔值使用 `0` 或 `1`。
 
 为兼容 [libGDX 的 BitmapFontWriter](https://github.com/libgdx/libgdx/blob/gdx-parent-1.10.0/extensions/gdx-tools/src/com/badlogic/gdx/tools/bmfont/BitmapFontWriter.java#L200-L208)，缺少 `info.outline` 时按 `0` 读取，重新写出时显式生成 `outline="0"`。显式空值、无法解析为整数的值和其他必填属性缺失仍会触发 `ValueError`。
 
 - 按声明顺序读取页面，要求每个 `page.id` 等于该页从 0 开始的序号。跳号、重复或乱序会报告期望页号和实际页号。
-- 重复的字符 ID、重复字偶、未知元素或属性以及无法解析的值都会触发 `ValueError`。错误中的 `char[0]` 表示第一条字形记录。
+- 重复的属性、字符 ID 或字偶，未知记录或属性，以及无法解析的值都会触发 `ValueError`。
 - `common.pages`、`chars.count` 和 `kernings.count` 需要能解析为整数。实际条目数与计数不一致时读取全部条目，保留原始顺序。
 - 读取时保留模型可以表达的错误，例如越界的字形页号。需要立即检查时调用 `font.validate()`，也可以修复后再校验。
 
 ### 写出规则
 
-写出按当前列表和字典的迭代顺序生成记录，重新计算计数和连续页号，保留零页字体。没有字偶调整时省略 `<kernings>`。标准字段按值往返，原文空白、注释、属性顺序和数字的拼写不保留。
+写出按当前列表和字典的迭代顺序生成记录，重新计算计数和连续页号，保留零页字体。没有字偶调整时省略 `kernings`。标准字段按值往返，原文空白、注释、属性顺序和数字的拼写不保留。
 
-`dump()` 在写入前完成 `font.validate()` 和 XML 编码，非法 XML 字符会触发 `ValueError`。底层 I/O 异常原样传递，已经写出的部分不会回滚。用 `wb` 打开文件会立即截断它，若希望先确认能否编码，可先调用 `dumps()`，再打开目标文件写入。
+文本输出使用 CRLF 换行，`face`、`charset` 和 `file` 用双引号包围。反斜杠没有转义含义。字段含双引号、回车或换行时，文本写出会抛出 `ValueError`，可改用 XML 保留这些字符。XML 输出带编码声明。两种格式都拒绝 NUL 和孤立的代理码位，XML 还会拒绝其他非法 XML 字符。
+
+`dump()` 在写入前完成 `font.validate()` 和编码。底层 I/O 异常原样传递，已经写出的部分不会回滚。用 `wb` 打开文件会立即截断它，若希望先确认能否编码，可先调用 `dumps()`，再打开目标文件写入。

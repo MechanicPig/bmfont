@@ -14,6 +14,11 @@ def read_and_write(data: bytes, text: str) -> None:
     assert_type(bmfont.loads(text), bmfont.Font)
     assert_type(bmfont.dump(font, BytesIO()), None)
     assert_type(bmfont.dumps(font), bytes)
+    fmt: bmfont.Format = 'text'
+    assert_type(bmfont.load(BytesIO(data), fmt=fmt), bmfont.Font)
+    assert_type(bmfont.loads(text, fmt=fmt), bmfont.Font)
+    assert_type(bmfont.dump(font, BytesIO(), fmt=fmt), None)
+    assert_type(bmfont.dumps(font, fmt=fmt), bytes)
 
 
 def edit(font: bmfont.Font) -> None:
