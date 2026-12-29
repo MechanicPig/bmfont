@@ -1,8 +1,9 @@
 """AngelCode's line-oriented text format. Backslashes in quoted names are literal."""
 
 import re
+from codecs import iterencode
 from collections.abc import Callable, Iterator
-from io import BytesIO, StringIO, TextIOWrapper
+from io import BytesIO, StringIO
 
 from . import _records
 from .model import Font
@@ -83,7 +84,8 @@ def _quote(value: str, field: str) -> str:
 
 
 def _line(tag: str, attrs: dict[str, str]) -> str:
-    return tag + ' ' + ' '.join(f'{name}={value}' for name, value in attrs.items())
+    fields = ' '.join(f'{name}={value}' for name, value in attrs.items())
+    return f'{tag} {fields}\r\n'
 
 
 def _iter_lines(font: Font) -> Iterator[str]:
@@ -91,11 +93,11 @@ def _iter_lines(font: Font) -> Iterator[str]:
     yield _line('common', _records.common_attrs(font))
     for attrs in _records.iter_pages(font, _quote):
         yield _line('page', attrs)
-    yield f'chars count={len(font.chars)}'
+    yield _line('chars', {'count': str(len(font.chars))})
     for attrs in _records.iter_chars(font):
         yield _line('char', attrs)
     if font.kernings:
-        yield f'kernings count={len(font.kernings)}'
+        yield _line('kernings', {'count': str(len(font.kernings))})
         for attrs in _records.iter_kernings(font):
             yield _line('kerning', attrs)
 
@@ -103,9 +105,5 @@ def _iter_lines(font: Font) -> Iterator[str]:
 def encode(font: Font, encoding: str) -> bytes:
     """Use a single encoder across records, including for encodings with a BOM."""
     out = BytesIO()
-    with TextIOWrapper(out, encoding=encoding, newline='\r\n') as stream:
-        for line in _iter_lines(font):
-            stream.write(line)
-            stream.write('\n')
-        stream.flush()
-        return out.getvalue()
+    out.writelines(iterencode(_iter_lines(font), encoding))
+    return out.getvalue()
