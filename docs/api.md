@@ -2,7 +2,7 @@
 
 当前可用的是 [Python 数据模型](../src/bmfont/model.py)。[XML 读写](#xml-读写草案)为接口草案，尚未导出。设计以 [AngelCode BMFont 格式说明](https://www.angelcode.com/products/bmfont/doc/file_format.html)中的 XML 标签为基础。字体描述可以独立于贴图存在，构造和编辑模型都不打开图像。
 
-格式说明列举了各标签的字段，没有为缺失的 XML 属性指定通用默认值。本库按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)输出的完整字段集建模。`Info`、`Common` 和 `Glyph` 的字段均需显式传入，单页字体也要声明 `page` 和 `channel`。对缺失属性的容错策略由使用方决定。
+格式说明列举了各标签的字段，没有为缺失的 XML 属性指定通用默认值。本库按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)输出的完整字段集建模。下列默认值仅用于在 Python 中构造新对象。XML 读写草案仍要求文件提供完整的字段。
 
 ## 构造和编辑
 
@@ -12,26 +12,12 @@ from dataclasses import replace
 import bmfont
 
 font = bmfont.Font(
-    bmfont.Info(
-        'Example',
-        32,
-        bold=False,
-        italic=False,
-        charset='',
-        unicode=True,
-        stretch_height=100,
-        smooth=True,
-        aa=1,
-        padding=(0, 0, 0, 0),
-        spacing=(1, 1),
-        outline=0,
-    ),
+    bmfont.Info('Example', 32),
     bmfont.Common(
         line_height=36,
         base=28,
         scale_width=256,
         scale_height=128,
-        packed=False,
         alpha_channel=bmfont.ChannelContent.GLYPH,
         red_channel=bmfont.ChannelContent.ONE,
         green_channel=bmfont.ChannelContent.ONE,
@@ -48,7 +34,6 @@ font.chars[ord('A')] = bmfont.Glyph(
     y_offset=4,
     x_advance=17,
     page=0,
-    channel=bmfont.Channel.ALL,
 )
 font.chars[ord('V')] = replace(font.chars[ord('A')], x=16, x_offset=0, x_advance=16)
 font.chars[ord('A')].x_advance += 1
@@ -65,6 +50,25 @@ filename = font.pages[font.chars[ord('A')].page]
 | `pages` | `list[str]` | 按页号排列的贴图文件名，保留原始路径字符串 |
 | `chars` | `dict[int, Glyph]` | 字符 ID 到字形矩形、排版数据和贴图引用 |
 | `kernings` | `dict[tuple[int, int], int]` | 有方向的字符 ID 对到有符号的间距调整量 |
+
+### 构造默认值
+
+`Info` 只需提供 `face` 和 `size`。其他生成参数可按需用关键字覆盖，例如 `Info('Example', 32, aa=4)`。
+
+| 字段 | 默认值 |
+|---|---|
+| `bold`、`italic` | `False` |
+| `unicode`、`smooth` | `True` |
+| `charset` | `''` |
+| `stretch_height` | `100` |
+| `aa` | `1` |
+| `padding` | `(0, 0, 0, 0)` |
+| `spacing` | `(1, 1)` |
+| `outline` | `0` |
+
+`Common` 仅为 `packed` 提供默认值 `False`。即使没有分通道打包，也需要按贴图实际布局指定四个通道的内容。上例把字形存入透明度通道，三个颜色通道恒为一。
+
+`Glyph.channel` 默认为 `Channel.ALL`。只使用单个通道时可指定 `channel=Channel.ALPHA` 等值。单页字体也需显式传入 `page=0`。
 
 ### 身份与顺序
 

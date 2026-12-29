@@ -1,6 +1,6 @@
 """Public editing workflows, independent of the descriptor encoding."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 import pytest
 
@@ -9,32 +9,45 @@ import bmfont
 
 def make_font() -> bmfont.Font:
     return bmfont.Font(
-        bmfont.Info(
-            'Example',
-            32,
-            bold=False,
-            italic=False,
-            charset='',
-            unicode=True,
-            stretch_height=100,
-            smooth=True,
-            aa=1,
-            padding=(0, 0, 0, 0),
-            spacing=(1, 1),
-            outline=0,
-        ),
+        bmfont.Info('Example', 32),
         bmfont.Common(
             line_height=36,
             base=28,
             scale_width=128,
             scale_height=64,
-            packed=False,
             alpha_channel=bmfont.ChannelContent.GLYPH,
             red_channel=bmfont.ChannelContent.ONE,
             green_channel=bmfont.ChannelContent.ONE,
             blue_channel=bmfont.ChannelContent.ONE,
         ),
     )
+
+
+def test_info_defaults_for_new_fonts() -> None:
+    assert bmfont.Info('Example', 32) == bmfont.Info(
+        'Example',
+        32,
+        bold=False,
+        italic=False,
+        charset='',
+        unicode=True,
+        stretch_height=100,
+        smooth=True,
+        aa=1,
+        padding=(0, 0, 0, 0),
+        spacing=(1, 1),
+        outline=0,
+    )
+
+
+@pytest.mark.parametrize('field', ['alpha_channel', 'red_channel', 'green_channel', 'blue_channel'])
+def test_unpacked_font_still_requires_each_channel_content(field: str) -> None:
+    common = make_font().common
+    assert common.packed is False
+    attrs = asdict(common)
+    del attrs[field]
+    with pytest.raises(TypeError, match=field):
+        bmfont.Common(**attrs)
 
 
 def test_edit_by_character_id_and_page_index() -> None:
@@ -51,9 +64,9 @@ def test_edit_by_character_id_and_page_index() -> None:
         y_offset=3,
         x_advance=10,
         page=1,
-        channel=bmfont.Channel.ALL,
     )
     glyph = font.chars[code]
+    assert glyph.channel is bmfont.Channel.ALL
     assert font.pages[glyph.page] == 'sheet 2.png'
     font.pages.reverse()
     assert font.pages[glyph.page] == 'textures/sheet.png'
@@ -99,7 +112,7 @@ def test_empty_font_has_no_implicit_or_shared_entries() -> None:
     assert first.chars[9].channel is bmfont.Channel.ALPHA
 
 
-def test_glyph_requires_explicit_page_and_channel() -> None:
+def test_glyph_requires_explicit_page() -> None:
     with pytest.raises(TypeError, match='page'):
         bmfont.Glyph(  # pyright: ignore[reportCallIssue]
             x=0,
@@ -110,10 +123,6 @@ def test_glyph_requires_explicit_page_and_channel() -> None:
             y_offset=0,
             x_advance=1,
             channel=bmfont.Channel.ALL,
-        )
-    with pytest.raises(TypeError, match='channel'):
-        bmfont.Glyph(  # pyright: ignore[reportCallIssue]
-            x=0, y=0, width=1, height=1, x_offset=0, y_offset=0, x_advance=1, page=0
         )
 
 

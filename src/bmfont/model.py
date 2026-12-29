@@ -34,16 +34,16 @@ class Info:
     face: str
     size: int
     _: KW_ONLY
-    bold: bool
-    italic: bool
-    charset: str
-    unicode: bool
-    stretch_height: int
-    smooth: bool
-    aa: int
-    padding: tuple[int, int, int, int]
-    spacing: tuple[int, int]
-    outline: int
+    bold: bool = False
+    italic: bool = False
+    charset: str = ''
+    unicode: bool = True
+    stretch_height: int = 100
+    smooth: bool = True
+    aa: int = 1
+    padding: tuple[int, int, int, int] = (0, 0, 0, 0)
+    spacing: tuple[int, int] = (1, 1)
+    outline: int = 0
 
 
 @dataclass(kw_only=True)
@@ -57,7 +57,7 @@ class Common:
     base: int
     scale_width: int
     scale_height: int
-    packed: bool
+    packed: bool = False
     alpha_channel: ChannelContent
     red_channel: ChannelContent
     green_channel: ChannelContent
@@ -80,7 +80,7 @@ class Glyph:
     y_offset: int
     x_advance: int
     page: int
-    channel: Channel
+    channel: Channel = Channel.ALL
 
 
 @dataclass
