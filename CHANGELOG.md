@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 - 2026-12-30
 
-- Support Python 3.12 and 3.13 using `typing_extensions` for binary stream protocols.
+- Add support for Python 3.12 and 3.13. Only these versions require `typing_extensions`.
 
 ## 0.1.0 - 2026-12-30
 

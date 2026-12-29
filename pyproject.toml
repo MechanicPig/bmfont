@@ -1,6 +1,6 @@
 [project]
 name = "bmfont"
-version = "0.1.0"
+version = "0.1.1"
 description = "Typed, editable AngelCode BMFont descriptors for Python"
 readme = "README.md"
 license = "MIT"
