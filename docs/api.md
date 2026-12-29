@@ -1,6 +1,6 @@
 # bmfont 的数据模型和公开接口
 
-`bmfont` 提供可编辑的 [Python 数据模型](../src/bmfont/model.py)和[描述文件读写接口](#描述文件读写)，支持 [AngelCode BMFont](https://www.angelcode.com/products/bmfont/doc/file_format.html) 的文本与 XML 格式。字体描述可以独立于贴图存在，构造和编辑模型都不打开图像。
+`bmfont` 提供可编辑的 [Python 数据模型](../src/bmfont/model.py)和[描述文件读写接口](#描述文件读写)，支持 [AngelCode BMFont](https://www.angelcode.com/products/bmfont/doc/file_format.html) 的文本、XML 和[二进制 v3](#二进制-v3) 格式。字体描述可以独立于贴图存在，构造和编辑模型都不打开图像。
 
 格式说明列举了各标签的字段，没有为缺失的属性指定通用默认值。本库按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)输出的完整字段集建模。Python 构造器的默认值与[读取规则](#读取规则)分别定义。
 
@@ -58,7 +58,7 @@ filename = font.pages[font.chars[ord('A')].page]
 
 | 字段 | 默认值 |
 |---|---|
-| `bold`、`italic` | `False` |
+| `bold`、`italic`、`fixed_height` | `False` |
 | `unicode`、`smooth` | `True` |
 | `charset` | `''` |
 | `height_percent` | `100`（保持原始高度） |
@@ -87,6 +87,7 @@ filename = font.pages[font.chars[ord('A')].page]
 |---|---|---|
 | `info.face`、`size` | `face`、`size` | 字体名称和有符号的字号 |
 | `info.bold`、`italic`、`unicode`、`smooth` | 同名 | 布尔值 |
+| `info` 的固定高度标志 | `fixed_height` | 仅二进制格式保存此标志 |
 | `info.charset` | `charset` | 字符集名称，允许空字符串 |
 | `info.stretchH`、`aa`、`outline` | `height_percent`、`aa`、`outline` | 高度百分比、超采样等级、描边厚度 |
 | `info.padding`、`spacing` | 同名 | 上右下左四元组、水平与垂直二元组 |
@@ -145,14 +146,14 @@ font.validate()
 
 ## 描述文件读写
 
-[四个函数](../src/bmfont/codec.py)都从 `bmfont` 顶层导出。格式参数 `fmt` 只能按关键字传入。`bmfont.Format` 是 `Literal['xml', 'text']` 的类型别名。读取默认按内容识别格式，显式指定时仅使用指定格式解析。写出默认使用 XML，转换为文本时传入 `fmt='text'`。
+[四个函数](../src/bmfont/codec.py)都从 `bmfont` 顶层导出。格式参数 `fmt` 只能按关键字传入。`bmfont.Format` 是 `Literal['xml', 'text', 'binary']` 的类型别名。读取默认按内容识别格式，显式指定时仅使用指定格式解析。写出默认使用 XML，转换为其他格式时传入 `fmt='text'` 或 `fmt='binary'`。
 
 | 调用 | 输入 | 返回值 |
 |---|---|---|
 | `bmfont.load(fp, *, fmt=None)` | 可读二进制流 `io.Reader[bytes]` | `Font` |
-| `bmfont.loads(data, *, fmt=None)` | 字节 `bytes` 或已解码的 `str` | `Font` |
+| `bmfont.loads(data, *, fmt=None)` | `bytes`，文本和 XML 也接受已解码的 `str` | `Font` |
 | `bmfont.dump(font, fp, *, fmt='xml')` | 字体和可写二进制流 `io.Writer[bytes]` | `None` |
-| `bmfont.dumps(font, *, fmt='xml')` | 字体 | UTF-8 `bytes` |
+| `bmfont.dumps(font, *, fmt='xml')` | 字体 | `bytes` |
 
 字体、数据和流按位置传入。`load()` 调用一次 `fp.read()`，`dump()` 调用一次 `fp.write(data)`。调用方应提供能从当前位置读到末尾或完整写入数据的流。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。
 
@@ -177,6 +178,10 @@ assert bmfont.loads(xml) == edited
 
 ### 读取规则
 
+三种格式都拒绝重复字符 ID 和重复字偶。读取时保留模型可以表达的布局错误，例如越界的字形页号。需要立即检查时调用 `font.validate()`，也可以修复后再校验。
+
+#### 文本和 XML
+
 [文本格式](../src/bmfont/_text.py)按 UTF-8 读取，接受可选的 BOM、空行和 CRLF、LF、CR 换行。其他编码的文件可以自行解码后将 `str` 传给 `loads()`。每行一条记录，顺序为 `info`、`common`、零条或多条 `page`、`chars`、零条或多条 `char`。如有字偶调整，在末尾添加 `kernings` 和对应的 `kerning` 记录。字段之间可用空格或制表符对齐，双引号内的空格、等号和反斜杠按原值读取。错误中的行号从 1 开始，包含空行。
 
 [XML 格式](../src/bmfont/_xml.py)的字节输入由标准库 `ElementTree` 根据 XML 编码解析。根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。错误中的 `char[0]` 表示第一条字形记录。
@@ -186,14 +191,34 @@ assert bmfont.loads(xml) == edited
 为兼容 [libGDX 的 BitmapFontWriter](https://github.com/libgdx/libgdx/blob/gdx-parent-1.10.0/extensions/gdx-tools/src/com/badlogic/gdx/tools/bmfont/BitmapFontWriter.java#L200-L208)，缺少 `info.outline` 时按 `0` 读取，重新写出时显式生成 `outline="0"`。显式空值、无法解析为整数的值和其他必填属性缺失仍会触发 `ValueError`。
 
 - 按声明顺序读取页面，要求每个 `page.id` 等于该页从 0 开始的序号。跳号、重复或乱序会报告期望页号和实际页号。
-- 重复的属性、字符 ID 或字偶，未知记录或属性，以及无法解析的值都会触发 `ValueError`。
+- 重复属性、未知记录或属性以及无法解析的值都会触发 `ValueError`。
 - `common.pages`、`chars.count` 和 `kernings.count` 需要能解析为整数。实际条目数与计数不一致时读取全部条目，保留原始顺序。
-- 读取时保留模型可以表达的错误，例如越界的字形页号。需要立即检查时调用 `font.validate()`，也可以修复后再校验。
+
+#### 二进制 v3
+
+[二进制编解码器](../src/bmfont/_binary.py)按 [AngelCode v3 布局](https://www.angelcode.com/products/bmfont/doc/file_format.html)处理小端字段。读取以 `BMF` 开头的字节时会检查版本号，仅支持版本 3。显式指定 `fmt='binary'` 时传入 `str` 会触发 `TypeError`。
+
+下面接着上面的编辑示例，给两页指定等长的文件名，再写出二进制描述。修改文件名只影响描述文件，贴图由调用方管理。
+
+```python
+binary_font = replace(edited, pages=['sheet0.png', 'sheet1.png'])
+binary = bmfont.dumps(binary_font, fmt='binary')
+assert binary.startswith(b'BMF\x03')
+assert bmfont.loads(binary) == binary_font
+```
+
+文件必须包含 `info`、`common`、`pages`、`chars` 四个块，字偶块可省略。未知、重复、缺失或截断的块会触发 `ValueError`。字形和字偶记录分别占 20 和 10 字节，数量从块长度推导。
+
+- 字体名和页名使用 UTF-8，以 NUL 结尾。页名数量须等于 `common.pages`，每个页名编码后的字节数须相同。页号由排列顺序决定。
+- 字符 ID 和字偶两端的 ID 用 32 位无符号整数保存。按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)的缺字约定，`0xFFFFFFFF` 对应模型中的 `-1`。其余 ID 范围为 `0` 至 `0xFFFFFFFE`。
+- `charset` 按[生成器的字符集表](https://svn.code.sf.net/p/bmfont/code/trunk/source/unicode.cpp)在名称和单字节编号间转换。未知编号读为十进制字符串。空字符串和 `'ANSI'` 都写为编号 0，读取 0 时根据 `unicode` 分别返回 `''`（开启）或 `'ANSI'`（关闭）。其他编号保留，即使启用了 Unicode。
+- 字号、绘制偏移、推进距离和字偶调整量使用有符号 16 位整数。行高、基线、页面宽高、页数、矩形坐标及尺寸和高度百分比使用无符号 16 位整数。页索引、超采样等级、边距、间距和描边厚度使用无符号 8 位整数。超出字段范围时，二进制写出会抛出 `ValueError`。
+- 二进制独有的 `fixed_height` 为真时，文本和 XML 写出会抛出 `ValueError`。若允许丢弃该标志，可在转换前显式设置 `font.info.fixed_height = False`。
 
 ### 写出规则
 
 写出按当前列表和字典的迭代顺序生成记录，重新计算计数和连续页号，保留零页字体。没有字偶调整时省略 `kernings`。标准字段按值往返，原文空白、注释、属性顺序和数字的拼写不保留。
 
-文本输出使用 CRLF 换行，`face`、`charset` 和 `file` 用双引号包围。反斜杠没有转义含义。字段含双引号、回车或换行时，文本写出会抛出 `ValueError`，可改用 XML 保留这些字符。XML 输出带编码声明。两种格式都拒绝 NUL 和孤立的代理码位，XML 还会拒绝其他非法 XML 字符。
+文本和 XML 使用 UTF-8 输出。文本使用 CRLF 换行，`face`、`charset` 和 `file` 用双引号包围。反斜杠没有转义含义。字段含双引号、回车或换行时，文本写出会抛出 `ValueError`，可改用 XML 保留这些字符。XML 输出带编码声明。三种格式都拒绝 NUL 和孤立的代理码位，XML 还会拒绝其他非法 XML 字符。
 
 `dump()` 在写入前完成 `font.validate()` 和编码。底层 I/O 异常原样传递，已经写出的部分不会回滚。用 `wb` 打开文件会立即截断它，若希望先确认能否编码，可先调用 `dumps()`，再打开目标文件写入。

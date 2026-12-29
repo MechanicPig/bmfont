@@ -37,6 +37,7 @@ def test_font_info_defaults() -> None:
         padding=(0, 0, 0, 0),
         spacing=(1, 1),
         outline=0,
+        fixed_height=False,
     )
 
 

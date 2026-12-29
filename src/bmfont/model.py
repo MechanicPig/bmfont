@@ -29,7 +29,8 @@ class FontInfo:
     """Source font and generation settings.
 
     height_percent is 100 for the original height. Padding is ordered top,
-    right, bottom, left. Spacing is horizontal, vertical.
+    right, bottom, left. Spacing is horizontal, vertical. Only the binary
+    descriptor has a fixed_height flag.
     """
 
     face: str
@@ -45,6 +46,7 @@ class FontInfo:
     padding: tuple[int, int, int, int] = (0, 0, 0, 0)
     spacing: tuple[int, int] = (1, 1)
     outline: int = 0
+    fixed_height: bool = False
 
     def validate(self) -> None:
         """Check generation settings independently of the generated textures."""

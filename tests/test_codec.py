@@ -143,7 +143,7 @@ def test_counts_are_derived_from_actual_records() -> None:
     assert root.find('kernings') is None
 
 
-@pytest.mark.parametrize('fmt', ['xml', 'text'])
+@pytest.mark.parametrize('fmt', ['xml', 'text', 'binary'])
 def test_empty_descriptor_roundtrips_without_implicit_pages(fmt: bmfont.Format) -> None:
     font = bmfont.loads(_XML)
     font.pages.clear()

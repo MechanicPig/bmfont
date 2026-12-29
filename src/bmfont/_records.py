@@ -137,6 +137,8 @@ def _decimal(value: int) -> str:
 
 
 def info_attrs(info: FontInfo) -> dict[str, str]:
+    if info.fixed_height:
+        raise ValueError('Only binary BMFont can represent fixed_height=True')
     return dict(
         face=info.face,
         size=_decimal(info.size),

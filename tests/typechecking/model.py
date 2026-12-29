@@ -19,6 +19,8 @@ def read_and_write(data: bytes, text: str) -> None:
     assert_type(bmfont.loads(text, fmt=fmt), bmfont.Font)
     assert_type(bmfont.dump(font, BytesIO(), fmt=fmt), None)
     assert_type(bmfont.dumps(font, fmt=fmt), bytes)
+    assert_type(bmfont.loads(data, fmt='binary'), bmfont.Font)
+    assert_type(bmfont.dumps(font, fmt='binary'), bytes)
 
 
 def edit(font: bmfont.Font) -> None:
@@ -34,6 +36,7 @@ def edit(font: bmfont.Font) -> None:
     assert_type(glyph.channel, bmfont.Channel)
     assert_type(font.pages[glyph.page], str)
     assert_type(font.info.charset, str)
+    assert_type(font.info.fixed_height, bool)
     assert_type(font.info.height_percent, int)
     assert_type(font.layout.baseline, int)
     assert_type(font.layout.page_width, int)
