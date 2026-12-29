@@ -14,9 +14,9 @@ from ._records import (
     check_count,
     common_attrs,
     info_attrs,
-    iter_chars,
-    iter_kernings,
-    iter_pages,
+    iter_char_attrs,
+    iter_kerning_attrs,
+    iter_page_attrs,
     read_info,
     read_layout,
 )
@@ -109,14 +109,14 @@ def encode(font: FontData, encoding: str) -> bytes:
     ET.SubElement(root, 'info', info_attrs(font.info, _string))
     ET.SubElement(root, 'common', common_attrs(font.layout, len(font.pages)))
     pages = ET.SubElement(root, 'pages')
-    for attrs in iter_pages(font.pages, _string):
+    for attrs in iter_page_attrs(font.pages, _string):
         ET.SubElement(pages, 'page', attrs)
     chars = ET.SubElement(root, 'chars', count=str(len(font.chars)))
-    for attrs in iter_chars(font.chars):
+    for attrs in iter_char_attrs(font.chars):
         ET.SubElement(chars, 'char', attrs)
     if font.kernings:
         kernings = ET.SubElement(root, 'kernings', count=str(len(font.kernings)))
-        for attrs in iter_kernings(font.kernings):
+        for attrs in iter_kerning_attrs(font.kernings):
             ET.SubElement(kernings, 'kerning', attrs)
     ET.indent(root)
     if encoding == 'utf-8-sig':

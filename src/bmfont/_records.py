@@ -136,19 +136,20 @@ def _decimal(value: int) -> str:
     return str(op.index(value))
 
 
+# The text writer quotes the value, while XML only checks it. The field path identifies errors.
 type _RenderString = Callable[[str, str], str]
 
 
-def info_attrs(info: FontInfo, render: _RenderString) -> dict[str, str]:
+def info_attrs(info: FontInfo, render_string: _RenderString) -> dict[str, str]:
     if info.fixed_height:
         raise ValueError('Only binary BMFont can represent fixed_height=True')
     # str subclasses (notably mixed-in enums) may override their display text.
     return dict(
-        face=render(str.__str__(info.face), 'info.face'),
+        face=render_string(str.__str__(info.face), 'info.face'),
         size=_decimal(info.size),
         bold=_decimal(info.bold),
         italic=_decimal(info.italic),
-        charset=render(str.__str__(info.charset), 'info.charset'),
+        charset=render_string(str.__str__(info.charset), 'info.charset'),
         unicode=_decimal(info.unicode),
         stretchH=_decimal(info.height_percent),
         smooth=_decimal(info.smooth),
@@ -174,12 +175,14 @@ def common_attrs(layout: FontLayout, page_count: int) -> dict[str, str]:
     )
 
 
-def iter_pages(pages: Iterable[str], render: _RenderString) -> Iterator[dict[str, str]]:
+def iter_page_attrs(pages: Iterable[str], render_string: _RenderString) -> Iterator[dict[str, str]]:
+    """Yield one page record per filename, using its position as the page ID."""
     for i, name in enumerate(pages):
-        yield {'id': _decimal(i), 'file': render(str.__str__(name), f'page[{i}].file')}
+        yield {'id': _decimal(i), 'file': render_string(str.__str__(name), f'page[{i}].file')}
 
 
-def iter_chars(chars: Mapping[int, Glyph]) -> Iterator[dict[str, str]]:
+def iter_char_attrs(chars: Mapping[int, Glyph]) -> Iterator[dict[str, str]]:
+    """Yield one char record combining each character ID with its glyph fields."""
     for code, glyph in chars.items():
         yield dict(
             id=_decimal(code),
@@ -195,6 +198,7 @@ def iter_chars(chars: Mapping[int, Glyph]) -> Iterator[dict[str, str]]:
         )
 
 
-def iter_kernings(kernings: Mapping[tuple[int, int], int]) -> Iterator[dict[str, str]]:
+def iter_kerning_attrs(kernings: Mapping[tuple[int, int], int]) -> Iterator[dict[str, str]]:
+    """Yield first, second and amount for each declared kerning pair."""
     for (first, second), amount in kernings.items():
         yield {'first': _decimal(first), 'second': _decimal(second), 'amount': _decimal(amount)}

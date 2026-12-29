@@ -13,9 +13,9 @@ from ._records import (
     check_count,
     common_attrs,
     info_attrs,
-    iter_chars,
-    iter_kernings,
-    iter_pages,
+    iter_char_attrs,
+    iter_kerning_attrs,
+    iter_page_attrs,
     read_info,
     read_layout,
 )
@@ -107,14 +107,14 @@ def _line(tag: str, attrs: dict[str, str]) -> str:
 def _iter_lines(font: FontData) -> Iterator[str]:
     yield _line('info', info_attrs(font.info, _quote))
     yield _line('common', common_attrs(font.layout, len(font.pages)))
-    for attrs in iter_pages(font.pages, _quote):
+    for attrs in iter_page_attrs(font.pages, _quote):
         yield _line('page', attrs)
     yield _line('chars', {'count': str(len(font.chars))})
-    for attrs in iter_chars(font.chars):
+    for attrs in iter_char_attrs(font.chars):
         yield _line('char', attrs)
     if font.kernings:
         yield _line('kernings', {'count': str(len(font.kernings))})
-        for attrs in iter_kernings(font.kernings):
+        for attrs in iter_kerning_attrs(font.kernings):
             yield _line('kerning', attrs)
 
 
