@@ -14,9 +14,10 @@ from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Glyph
 MAGIC = b'BMF'
 _VERSION = 3
 _HEADER = Struct('<BI')
-_INFO = Struct('<hBBH8B')
-_COMMON = Struct('<5H5B')
-_CHAR = Struct('<I4H3h2B')
+# Each space-separated group corresponds to one line of the unpacking assignment.
+_INFO = Struct('<h2B HB 4B 2B B')
+_COMMON = Struct('<2H 3H B 4B')
+_CHAR = Struct('<I 4H 3h 2B')
 _KERNING = Struct('<IIh')
 
 
@@ -127,9 +128,13 @@ def _encode_name(name: str, encoding: str) -> bytes:
 def _read_info(block: memoryview[int], encoding: str) -> FontInfo:
     if len(block) <= _INFO.size:
         raise ValueError('Incomplete info block')
-    size, flags, charset, stretch, aa, top, right, bottom, left, dx, dy, outline = (
-        _INFO.unpack_from(block)
-    )
+    (
+        size, flags, charset,
+        height_percent, aa,
+        top, right, bottom, left,
+        spacing_x, spacing_y,
+        outline,
+    ) = _INFO.unpack_from(block)  # fmt: skip
     if flags & 0x07:
         raise ValueError('Reserved info flags must be zero')
     (face,) = _read_names(block[_INFO.size :], 1, encoding)
@@ -141,11 +146,11 @@ def _read_info(block: memoryview[int], encoding: str) -> FontInfo:
         italic=bool(flags & _ITALIC),
         unicode=unicode,
         charset='' if unicode and charset == 0 else _CHARSETS.get(charset, str(charset)),
-        height_percent=stretch,
+        height_percent=height_percent,
         smooth=bool(flags & _SMOOTH),
         aa=aa,
         padding=(top, right, bottom, left),
-        spacing=(dx, dy),
+        spacing=(spacing_x, spacing_y),
         outline=outline,
         fixed_height=bool(flags & _FIXED_HEIGHT),
     )
@@ -161,21 +166,26 @@ def _channel_content(name: str, value: int) -> ChannelContent:
 def _read_common(block: memoryview[int]) -> tuple[FontLayout, int]:
     if len(block) != _COMMON.size:
         raise ValueError(f'Expected a {_COMMON.size}-byte common block, got {len(block)}')
-    line_height, base, width, height, count, flags, alpha, red, green, blue = _COMMON.unpack(block)
+    (
+        line_height, baseline,
+        page_width, page_height, page_count,
+        flags,
+        alpha, red, green, blue,
+    ) = _COMMON.unpack(block)  # fmt: skip
     if flags & ~_PACKED:
         raise ValueError('Reserved common flags must be zero')
     layout = FontLayout(
         line_height=line_height,
-        baseline=base,
-        page_width=width,
-        page_height=height,
+        baseline=baseline,
+        page_width=page_width,
+        page_height=page_height,
         packed=bool(flags & _PACKED),
         alpha=_channel_content('alpha', alpha),
         red=_channel_content('red', red),
         green=_channel_content('green', green),
         blue=_channel_content('blue', blue),
     )
-    return layout, count
+    return layout, page_count
 
 
 def _read_id(code: int) -> int:
@@ -186,8 +196,14 @@ def _read_chars(block: memoryview[int]) -> dict[int, Glyph]:
     if len(block) % _CHAR.size:
         raise ValueError('Incomplete character record')
     chars: dict[int, Glyph] = {}
-    for code, x, y, w, h, dx, dy, advance, page, mask in _CHAR.iter_unpack(block):
-        code = _read_id(code)
+    for record in _CHAR.iter_unpack(block):
+        (
+            raw_id,
+            x, y, width, height,
+            x_offset, y_offset, x_advance,
+            page, mask,
+        ) = record  # fmt: skip
+        code = _read_id(raw_id)
         try:
             channel = Channel(mask)
         except ValueError as error:
@@ -196,11 +212,11 @@ def _read_chars(block: memoryview[int]) -> dict[int, Glyph]:
         glyph = Glyph(
             x=x,
             y=y,
-            width=w,
-            height=h,
-            x_offset=dx,
-            y_offset=dy,
-            x_advance=advance,
+            width=width,
+            height=height,
+            x_offset=x_offset,
+            y_offset=y_offset,
+            x_advance=x_advance,
             page=page,
             channel=channel,
         )
