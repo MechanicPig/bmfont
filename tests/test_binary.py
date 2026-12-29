@@ -212,6 +212,63 @@ def test_bad_record_in_complete_block(orig: bytes, replacement: bytes) -> None:
         bmfont.loads(_BINARY.replace(orig, replacement))
 
 
+@pytest.mark.parametrize('index, name', list(enumerate(('alpha', 'red', 'green', 'blue'))))
+def test_invalid_channel_content_reports_the_channel(index: int, name: str) -> None:
+    common = bytearray(_COMMON)
+    common[11 + index] = 5
+    data = _BINARY.replace(_COMMON_BLOCK, block(2, bytes(common)))
+    with pytest.raises(ValueError, match=rf'layout\.{name}=5'):
+        bmfont.loads(data)
+
+
+@pytest.mark.parametrize(
+    ('field', 'value', 'expected'),
+    [
+        ('aa', 256, 'aa=256'),
+        ('charset', '256', 'charset=256'),
+        ('outline', 256, 'outline=256'),
+        ('padding', (0, 0, 256, 0), 'padding_bottom=256'),
+        ('spacing', (0, 256), 'spacing_vertical=256'),
+    ],
+)
+def test_invalid_byte_identifies_the_generation_setting(
+    field: str, value: object, expected: str
+) -> None:
+    font = bmfont.loads(_BINARY)
+    setattr(font.info, field, value)
+    with pytest.raises(ValueError, match=expected):
+        bmfont.dumps(font, fmt='binary')
+
+
+@pytest.mark.parametrize('field', ['x_offset', 'y_offset', 'x_advance'])
+def test_signed_overflow_identifies_the_metric_and_character(field: str) -> None:
+    font = bmfont.loads(_BINARY)
+    setattr(font.chars[-1], field, 32768)
+    with pytest.raises(ValueError, match=f'{field}=32768') as exc:
+        bmfont.dumps(font, fmt='binary')
+    assert 'chars[-1]' in exc.value.__notes__
+
+
+def test_kerning_overflow_identifies_the_field_and_pair() -> None:
+    font = bmfont.loads(_BINARY)
+    font.kernings[65, 86] = -32769
+    with pytest.raises(ValueError, match='amount=-32769') as exc:
+        bmfont.dumps(font, fmt='binary')
+    assert 'kernings[65, 86]' in exc.value.__notes__
+
+
+def test_name_encoding_errors_identify_the_source() -> None:
+    font = bmfont.loads(_REQUIRED)
+    with pytest.raises(UnicodeEncodeError) as exc:
+        bmfont.dumps(font, fmt='binary', encoding='ascii')
+    assert 'info.face' in exc.value.__notes__
+    font.info.face = 'Example'
+    font.pages[1] = '雪.png'
+    with pytest.raises(UnicodeEncodeError) as exc:
+        bmfont.dumps(font, fmt='binary', encoding='ascii')
+    assert 'pages[1]' in exc.value.__notes__
+
+
 def test_binary_page_reference_can_be_repaired() -> None:
     data = _BINARY.replace(_CHARS_BLOCK, block(4, _CHAR[:-2] + b'\x02\x0c' + _MISSING))
     font = bmfont.loads(data)

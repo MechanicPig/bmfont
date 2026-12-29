@@ -140,7 +140,7 @@ font.validate()
 
 以上是模型的一致性检查。[AngelCode 的排版说明](https://www.angelcode.com/products/bmfont/doc/render_text.html)分别定义了换行距离和基线偏移。校验允许 `baseline` 大于 `line_height`，例如压缩行距时可以保留原来的基线位置。[格式说明](https://www.angelcode.com/products/bmfont/doc/file_format.html)用 `aa=1` 表示未使用超采样，模型接受任意正整数，因而也能表示超过[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)配置上限 4 的采样等级。
 
-整份字体校验失败时，异常消息包含字段名和相关数值。对于字形错误，`Font.validate()` 通过 `add_note()` 附上字符 ID，例如 `chars[65]`。标准回溯会显示这条注释，单独调用 `str(error)` 时可以另读 `error.__notes__` 获取它。
+整份字体校验失败时，异常消息包含字段名和相关数值。对于字形错误，`Font.validate()` 通过 `add_note()` 附上字符 ID，例如 `chars[65]`。标准回溯会显示这条注释。需要自行展示错误时，除 `str(error)` 外还可以读取 `getattr(error, '__notes__', ())`。
 
 校验以调用方遵守类型标注为前提。字号、绘制偏移和推进距离可以带符号，字形可以是零面积。校验不打开贴图，不要求字符 ID 是 Unicode 码点，也不检查某种文件编码的整数位宽。它能发现页号越界，但无法判断重排后仍在范围内的页号是否指向预期贴图。
 
@@ -226,6 +226,8 @@ assert bmfont.loads(legacy, encoding='gbk') == localized
 - `charset` 按[生成器的字符集表](https://svn.code.sf.net/p/bmfont/code/trunk/source/unicode.cpp)在名称和单字节编号间转换。未知编号读为十进制字符串。空字符串和 `'ANSI'` 都写为编号 0，读取 0 时根据 `unicode` 分别返回 `''`（开启）或 `'ANSI'`（关闭）。其他编号保留，即使启用了 Unicode。
 - 字号、绘制偏移、推进距离和字偶调整量使用有符号 16 位整数。行高、基线、页面宽高、页数、矩形坐标及尺寸和高度百分比使用无符号 16 位整数。页索引、超采样等级、边距、间距和描边厚度使用无符号 8 位整数。超出字段范围时，二进制写出会抛出 `ValueError`。
 - 二进制独有的 `fixed_height` 为真时，文本和 XML 写出会抛出 `ValueError`。若允许丢弃该标志，可在转换前显式设置 `font.info.fixed_height = False`。
+
+二进制读取遇到非法通道时会指出具体通道，例如 `layout.red=5`。写出时的数值越界错误包含字段、实际值和范围。字形及字偶记录还会附上位置注释，例如 `x_offset=32768` 对应 `chars[65]`，`amount=-32769` 对应 `kernings[65, 86]`。
 
 ### 写出规则
 
