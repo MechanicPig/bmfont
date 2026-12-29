@@ -116,7 +116,8 @@ def _info(node: ET.Element) -> FontInfo:
             aa=_take(attrs, 'aa', _integer),
             padding=_take(attrs, 'padding', _padding),
             spacing=_take(attrs, 'spacing', _spacing),
-            outline=_take(attrs, 'outline', _integer),
+            # libGDX's BitmapFontWriter omits outline from its XML output.
+            outline=_take(attrs, 'outline', _integer) if 'outline' in attrs else 0,
         )
 
 

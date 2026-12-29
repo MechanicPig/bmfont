@@ -2,7 +2,7 @@
 
 `bmfont` 提供可编辑的 [Python 数据模型](../src/bmfont/model.py)和[XML 读写接口](#xml-读写)。设计以 [AngelCode BMFont 格式说明](https://www.angelcode.com/products/bmfont/doc/file_format.html)中的 XML 标签为基础。字体描述可以独立于贴图存在，构造和编辑模型都不打开图像。
 
-格式说明列举了各标签的字段，没有为缺失的 XML 属性指定通用默认值。本库按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)输出的完整字段集建模。下列默认值仅用于在 Python 中构造新对象。读取 XML 时要求文件提供完整的字段。
+格式说明列举了各标签的字段，没有为缺失的 XML 属性指定通用默认值。本库按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)输出的完整字段集建模。Python 构造器的默认值与 [XML 读取规则](#读取规则)分别定义。
 
 ## 构造和编辑
 
@@ -167,7 +167,9 @@ with BytesIO() as stream:
 
 ### 读取规则
 
-根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。记录的属性见[字段映射](#字段映射)。整数按十进制解析，布尔值使用 `0` 或 `1`。即使某个字段有构造默认值，文件缺少该属性仍会报错，例如缺失 `info.outline`。
+根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。记录的属性见[字段映射](#字段映射)。整数按十进制解析，布尔值使用 `0` 或 `1`。
+
+为兼容 [libGDX 的 BitmapFontWriter](https://github.com/libgdx/libgdx/blob/gdx-parent-1.10.0/extensions/gdx-tools/src/com/badlogic/gdx/tools/bmfont/BitmapFontWriter.java#L200-L208)，缺少 `info.outline` 时按 `0` 读取，重新写出时显式生成 `outline="0"`。显式空值、无法解析为整数的值和其他必填属性缺失仍会触发 `ValueError`。
 
 - 按声明顺序读取页面，要求每个 `page.id` 等于该页从 0 开始的序号。跳号、重复或乱序会报告期望页号和实际页号。
 - 重复的字符 ID、重复字偶、未知元素或属性以及无法解析的值都会触发 `ValueError`。错误中的 `char[0]` 表示第一条字形记录。

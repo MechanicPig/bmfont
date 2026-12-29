@@ -72,6 +72,15 @@ def test_decode_all_sections_and_preserve_record_order() -> None:
     assert list(font.kernings.items()) == [((131072, -1), -2), ((-1, 131072), 0)]
 
 
+def test_missing_outline_reads_as_zero_and_is_written_explicitly() -> None:
+    font = bmfont.loads(_XML.replace(' outline="2"', ''))
+    assert font.info.outline == 0
+    data = bmfont.dumps(font)
+    info = ET.fromstring(data).find('info')
+    assert info is not None and info.get('outline') == '0'
+    assert bmfont.loads(data) == font
+
+
 def test_output_has_standard_element_and_attribute_names_and_values() -> None:
     font = bmfont.loads(_XML)
     data = bmfont.dumps(font)
@@ -156,7 +165,9 @@ def test_streams_start_at_their_current_positions_and_remain_open_on_error() -> 
         ('</pages>', '<image/></pages>', 'image.*pages'),
         ('<chars count="2">', '<chars>', 'chars.count'),
         ('count="2"', 'count="many"', 'count'),
-        ('outline="2"', '', 'info.outline'),
+        ('outline="2"', 'outline=""', 'info.*outline'),
+        ('outline="2"', 'outline="bad"', 'info.*outline'),
+        ('aa="4"', '', 'info.aa'),
         ('bold="1"', 'bold="2"', 'info.*bold'),
         ('padding="1,2,3,4"', 'padding="1,2"', 'info.*padding'),
         ('spacing="5,6"', 'spacing="5,6,7"', 'info.*spacing'),
