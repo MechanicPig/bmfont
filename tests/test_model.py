@@ -1,5 +1,7 @@
 """Public editing workflows, independent of the descriptor encoding."""
 
+from dataclasses import replace
+
 import bmfont
 
 
@@ -10,10 +12,10 @@ def make_font() -> bmfont.Font:
     )
 
 
-def test_edit_by_character_id_and_declared_page_number() -> None:
+def test_edit_by_character_id_and_page_index() -> None:
     font = make_font()
-    font.pages[7] = 'textures/sheet.png'
-    font.pages[2] = 'sheet 2.png'
+    font.pages.append('textures/sheet.png')
+    font.pages.append('sheet 2.png')
     code = ord('𠀀')
     font.chars[code] = bmfont.Glyph(
         x=0,
@@ -23,15 +25,23 @@ def test_edit_by_character_id_and_declared_page_number() -> None:
         x_offset=-2,
         y_offset=3,
         x_advance=10,
-        page=7,
+        page=1,
         channel=bmfont.Channel.ALL,
     )
     glyph = font.chars[code]
     assert glyph.page is not None
+    assert font.pages[glyph.page] == 'sheet 2.png'
+    font.pages.reverse()
     assert font.pages[glyph.page] == 'textures/sheet.png'
-    assert list(font.pages) == [7, 2]
     glyph.x_advance += 1
     assert font.chars[code].x_advance == 11
+
+
+def test_page_order_affects_font_equality() -> None:
+    font = make_font()
+    font.pages.extend(['a.png', 'b.png'])
+    assert font == replace(font, pages=['a.png', 'b.png'])
+    assert font != replace(font, pages=['b.png', 'a.png'])
 
 
 def test_kerning_is_directional_and_zero_is_an_explicit_entry() -> None:
@@ -47,7 +57,7 @@ def test_kerning_is_directional_and_zero_is_an_explicit_entry() -> None:
 
 def test_empty_font_has_no_implicit_or_shared_entries() -> None:
     first, second = make_font(), make_font()
-    first.pages[0] = 'page.png'
+    first.pages.append('page.png')
     first.chars[9] = bmfont.Glyph(x=0, y=0, width=0, height=0, x_offset=0, y_offset=0, x_advance=9)
     first.kernings[9, 9] = 1
     assert not second.pages and not second.chars and not second.kernings

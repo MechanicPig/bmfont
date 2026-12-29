@@ -69,7 +69,7 @@ class Glyph:
     """A texture rectangle and the positioning information for one character ID.
 
     Coordinates start at the top left of the page. Offsets and advance are signed.
-    A missing page attribute stays None, even for a single-page font.
+    page is a zero-based index into Font.pages. An omitted page stays None.
     """
 
     x: int
@@ -85,15 +85,15 @@ class Glyph:
 
 @dataclass
 class Font:
-    """One editable descriptor. Each ID or kerning pair lives only in its key.
+    """One editable descriptor. Page numbers are indices into the filename list.
 
-    Page filenames are stored as written. No textures are opened. The mappings
-    are owned by the caller when supplied, and otherwise start empty per font.
+    Editing the list does not update glyph references. Character IDs and kerning
+    pairs are dictionary keys. Supplied containers are retained by reference.
     """
 
     info: Info
     common: Common
     _: KW_ONLY
-    pages: dict[int, str] = field(default_factory=dict)
+    pages: list[str] = field(default_factory=list)
     chars: dict[int, Glyph] = field(default_factory=dict)
     kernings: dict[tuple[int, int], int] = field(default_factory=dict)

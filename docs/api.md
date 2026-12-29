@@ -12,7 +12,7 @@ import bmfont
 font = bmfont.Font(
     bmfont.Info('Example', 32, unicode=True, padding=(0, 0, 0, 0)),
     bmfont.Common(line_height=36, base=28, scale_width=256, scale_height=128),
-    pages={0: 'sheet.png'},
+    pages=['sheet.png'],
 )
 font.chars[ord('A')] = bmfont.Glyph(
     x=0,
@@ -30,21 +30,21 @@ font.chars[ord('A')].x_advance += 1
 font.kernings[ord('A'), ord('V')] = -2
 ```
 
-`Font`、`Info`、`Common`、`Glyph` 都是可变数据类，按字段值判等，不可哈希。构造器接受类型标注对应的 Python 值。给属性赋值没有隐式解析、补全或联动。每个字体默认有独立的空字典，显式传入的字典和对象按引用保存。
+`Font`、`Info`、`Common`、`Glyph` 都是可变数据类，按字段值判等，不可哈希。构造器接受类型标注对应的 Python 值。给属性赋值没有隐式解析、补全或联动。每个字体默认有独立的空列表和空字典，显式传入的容器和对象按引用保存。
 
 | Font 字段 | 类型 | 语义 |
 |---|---|---|
 | `info` | `Info` | 源字体和生成设置 |
 | `common` | `Common` | 行高、基线、页面尺寸和通道用途 |
-| `pages` | `dict[int, str]` | 页号到贴图文件名，保留原始路径字符串 |
+| `pages` | `list[str]` | 按页号排列的贴图文件名，保留原始路径字符串 |
 | `chars` | `dict[int, Glyph]` | 字符 ID 到字形矩形、排版数据和贴图引用 |
 | `kernings` | `dict[tuple[int, int], int]` | 有方向的字符 ID 对到有符号的间距调整量 |
 
 ### 身份与顺序
 
-页号、字符 ID 和字偶只存放在键中。遍历 `.items()` 可以同时得到身份和值。使用整数 ID 可以表达 Unicode 码点和其他字符集中的编号。只有在调用方知道编码时才适合使用 `ord()` 或 `chr()`。
+页号是从 0 开始的列表索引。用 `font.pages.append('sheet2.png')` 追加一页，用 `enumerate(font.pages)` 遍历页号和文件名。页面顺序影响字体判等。插入、删除或重排页面时，已有的 `Glyph.page` 不会自动更新，调用方需要同步调整受影响的引用。
 
-按页号访问和按声明顺序访问是两个操作。假设先声明第 7 页，再声明第 2 页，`font.pages[2]` 取得第 2 页的文件名，`list(font.pages)` 得到 `[7, 2]`。字典保留插入顺序，字典判等忽略顺序。需要判断顺序时比较条目序列。改键、删除页或删除字形都不会重写其他引用。调用方可以分多步完成编辑。
+字符 ID 和字偶只存放在字典键中。遍历 `.items()` 可以同时得到键和值。字典保留插入顺序，判等忽略顺序。使用整数 ID 可以表达 Unicode 码点和其他字符集中的编号。只有在调用方知道编码时才适合使用 `ord()` 或 `chr()`。
 
 `font.kernings.get((a, b), 0)` 适合计算排版间距。判断是否显式声明零间距时使用 `(a, b) in font.kernings`。查找缺字可以直接使用 `set(map(ord, text)).difference(font.chars)`，无需另建覆盖索引。
 
@@ -63,7 +63,7 @@ font.kernings[ord('A'), ord('V')] = -2
 | `common.scaleW`、`scaleH` | `scale_width`、`scale_height` | 必填，页面宽高，单位为像素 |
 | `common.packed` | `packed` | 是否把不同字形分装到不同通道 |
 | `common.alphaChnl`、`redChnl`、`greenChnl`、`blueChnl` | `alpha_channel`、`red_channel`、`green_channel`、`blue_channel` | 每个通道存储的内容，类型为 `ChannelContent` |
-| `page.id`、`file` | `pages[id]` | 页号与文件名 |
+| `page.id`、`file` | `pages[id]` | 列表索引与文件名 |
 | `char.id`、`x`、`y`、`width`、`height` | `chars[id]` 的键和同名矩形字段 | 必填，原点为贴图左上角 |
 | `char.xoffset`、`yoffset`、`xadvance` | `x_offset`、`y_offset`、`x_advance` | 必填，有符号像素值 |
 | `char.page`、`chnl` | `page`、`channel` | 可选页号和通道掩码，省略页号时由消费者决定如何取页 |
@@ -89,8 +89,9 @@ def dumps(font: Font, /) -> bytes: ...
 
 文件由调用方打开和关闭。二进制流和内存字节可以直接对接 ZIP、网络或普通文件。读取字节时按 XML 的编码规则解码，传入字符串表示已完成解码。写出 UTF-8 字节。此层只访问描述文件，贴图名称无需能在宿主文件系统中解析。
 
-- 读取时解析必填字段，拒绝缺少必要度量、无法解析的值、重复页号、重复字符 ID 和重复字偶。使用 `ValueError` 报告具体节、条目和字段，底层 I/O 异常保留原类型。字典赋值仍按 Python 习惯显式替换已有值。
-- `common.pages`、`chars.count` 和 `kernings.count` 从对应字典长度派生。读取时处理全部实际条目，计数不符也保留条目。实际样本中有两份字体均声明 306 个字形，实际各含 307 个。按声明值截断会漏字。
-- 写出时按字典迭代顺序生成条目，保留数值、显式页号和可选属性的缺省状态。空字体可以保持零页。显式引用不存在的页号时，写出应指出字符 ID 和页号，调用方可以先修复再提交。页号省略时保持省略。
+- 读取时解析必填字段，拒绝缺少必要度量、无法解析的值、重复字符 ID 和重复字偶。使用 `ValueError` 报告具体节、条目和字段，底层 I/O 异常保留原类型。字典赋值仍按 Python 习惯显式替换已有值。
+- 按声明顺序读取页面，要求每个 `page.id` 等于该页从 0 开始的序号。遇到跳号、重复或乱序时报告期望页号和实际页号。写出时用 `enumerate(font.pages)` 生成连续页号，允许零页。
+- `common.pages`、`chars.count` 和 `kernings.count` 从对应容器长度派生。读取时处理全部实际条目，计数不符也保留条目。实际样本中有两份字体均声明 306 个字形，实际各含 307 个。按声明值截断会漏字。
+- 按字典迭代顺序写出字形和字偶。显式指定的 `Glyph.page` 必须满足 `0 <= page < len(font.pages)`，否则写出时报告字符 ID 和页号。省略的页号仍保持省略。
 - 目标是标准字段能够语义往返。空白、注释、属性顺序和数值的原文拼写不属于这个模型。遇到未建模的扩展属性或元素，初版拟拒绝读取并报告位置，避免编辑后静默丢失。是否需要扩展字段容器留待样本验证。
 - 输出前完成可在内存中检查的结构验证。由调用方决定是否覆盖已有文件或保留备份。包内不提供游戏加载、字形回退、字库渲染和贴图打包策略。

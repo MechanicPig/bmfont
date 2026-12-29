@@ -8,6 +8,7 @@ import bmfont
 
 
 def edit(font: bmfont.Font) -> None:
+    assert_type(font.pages, list[str])
     glyph = assert_type(font.chars[ord('A')], bmfont.Glyph)
     if glyph.page is not None:
         assert_type(font.pages[glyph.page], str)
