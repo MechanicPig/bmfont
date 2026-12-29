@@ -2,13 +2,38 @@
 
 from dataclasses import replace
 
+import pytest
+
 import bmfont
 
 
 def make_font() -> bmfont.Font:
     return bmfont.Font(
-        bmfont.Info('Example', 32),
-        bmfont.Common(line_height=36, base=28, scale_width=128, scale_height=64),
+        bmfont.Info(
+            'Example',
+            32,
+            bold=False,
+            italic=False,
+            charset='',
+            unicode=True,
+            stretch_height=100,
+            smooth=True,
+            aa=1,
+            padding=(0, 0, 0, 0),
+            spacing=(1, 1),
+            outline=0,
+        ),
+        bmfont.Common(
+            line_height=36,
+            base=28,
+            scale_width=128,
+            scale_height=64,
+            packed=False,
+            alpha_channel=bmfont.ChannelContent.GLYPH,
+            red_channel=bmfont.ChannelContent.ONE,
+            green_channel=bmfont.ChannelContent.ONE,
+            blue_channel=bmfont.ChannelContent.ONE,
+        ),
     )
 
 
@@ -29,7 +54,6 @@ def test_edit_by_character_id_and_page_index() -> None:
         channel=bmfont.Channel.ALL,
     )
     glyph = font.chars[code]
-    assert glyph.page is not None
     assert font.pages[glyph.page] == 'sheet 2.png'
     font.pages.reverse()
     assert font.pages[glyph.page] == 'textures/sheet.png'
@@ -58,29 +82,44 @@ def test_kerning_is_directional_and_zero_is_an_explicit_entry() -> None:
 def test_empty_font_has_no_implicit_or_shared_entries() -> None:
     first, second = make_font(), make_font()
     first.pages.append('page.png')
-    first.chars[9] = bmfont.Glyph(x=0, y=0, width=0, height=0, x_offset=0, y_offset=0, x_advance=9)
+    first.chars[9] = bmfont.Glyph(
+        x=0,
+        y=0,
+        width=0,
+        height=0,
+        x_offset=0,
+        y_offset=0,
+        x_advance=9,
+        page=0,
+        channel=bmfont.Channel.ALPHA,
+    )
     first.kernings[9, 9] = 1
     assert not second.pages and not second.chars and not second.kernings
-    assert first.chars[9].page is None
-    assert first.chars[9].channel is None
+    assert first.pages[first.chars[9].page] == 'page.png'
+    assert first.chars[9].channel is bmfont.Channel.ALPHA
 
 
-def test_omitted_settings_differ_from_explicit_zero_empty_and_false() -> None:
-    font = make_font()
-    orig = bmfont.Info('Example', 32)
-    assert font.info == orig
-    font.info.bold = False
-    font.info.charset = ''
-    font.info.outline = 0
-    assert font.info != orig
-    assert orig.bold is None and orig.charset is None and orig.outline is None
-    assert font.info == bmfont.Info('Example', 32, bold=False, charset='', outline=0)
+def test_glyph_requires_explicit_page_and_channel() -> None:
+    with pytest.raises(TypeError, match='page'):
+        bmfont.Glyph(  # pyright: ignore[reportCallIssue]
+            x=0,
+            y=0,
+            width=1,
+            height=1,
+            x_offset=0,
+            y_offset=0,
+            x_advance=1,
+            channel=bmfont.Channel.ALL,
+        )
+    with pytest.raises(TypeError, match='channel'):
+        bmfont.Glyph(  # pyright: ignore[reportCallIssue]
+            x=0, y=0, width=1, height=1, x_offset=0, y_offset=0, x_advance=1, page=0
+        )
 
 
-def test_channel_mask_and_channel_content_use_separate_vocabularies() -> None:
-    mask = bmfont.Channel.RED | bmfont.Channel.ALPHA
-    assert mask.value == 12
-    assert bmfont.Channel.BLUE not in mask
+def test_channel_and_channel_content_use_separate_vocabularies() -> None:
+    with pytest.raises(ValueError):
+        bmfont.Channel(12)
     assert bmfont.Channel(15) == bmfont.Channel.ALL
     assert bmfont.ChannelContent(0) is bmfont.ChannelContent.GLYPH
     assert bmfont.ChannelContent(4) is bmfont.ChannelContent.ONE

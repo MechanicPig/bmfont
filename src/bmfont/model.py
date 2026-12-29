@@ -1,17 +1,17 @@
 """The standard sections of an AngelCode BMFont descriptor, independent of its encoding."""
 
 from dataclasses import KW_ONLY, dataclass, field
-from enum import Enum, Flag
+from enum import Enum
 
 
-class Channel(Flag):
-    """Texture channels used by a glyph (char.chnl)."""
+class Channel(Enum):
+    """One of the five channel selections documented for char.chnl."""
 
     BLUE = 1
     GREEN = 2
     RED = 4
     ALPHA = 8
-    ALL = BLUE | GREEN | RED | ALPHA
+    ALL = 15
 
 
 class ChannelContent(Enum):
@@ -26,7 +26,7 @@ class ChannelContent(Enum):
 
 @dataclass
 class Info:
-    """Source font and generation settings. None means the attribute was omitted.
+    """Source font and generation settings.
 
     Padding is ordered top, right, bottom, left. Spacing is horizontal, vertical.
     """
@@ -34,16 +34,16 @@ class Info:
     face: str
     size: int
     _: KW_ONLY
-    bold: bool | None = None
-    italic: bool | None = None
-    charset: str | None = None
-    unicode: bool | None = None
-    stretch_height: int | None = None
-    smooth: bool | None = None
-    aa: int | None = None
-    padding: tuple[int, int, int, int] | None = None
-    spacing: tuple[int, int] | None = None
-    outline: int | None = None
+    bold: bool
+    italic: bool
+    charset: str
+    unicode: bool
+    stretch_height: int
+    smooth: bool
+    aa: int
+    padding: tuple[int, int, int, int]
+    spacing: tuple[int, int]
+    outline: int
 
 
 @dataclass(kw_only=True)
@@ -57,11 +57,11 @@ class Common:
     base: int
     scale_width: int
     scale_height: int
-    packed: bool | None = None
-    alpha_channel: ChannelContent | None = None
-    red_channel: ChannelContent | None = None
-    green_channel: ChannelContent | None = None
-    blue_channel: ChannelContent | None = None
+    packed: bool
+    alpha_channel: ChannelContent
+    red_channel: ChannelContent
+    green_channel: ChannelContent
+    blue_channel: ChannelContent
 
 
 @dataclass(kw_only=True)
@@ -69,7 +69,7 @@ class Glyph:
     """A texture rectangle and the positioning information for one character ID.
 
     Coordinates start at the top left of the page. Offsets and advance are signed.
-    page is a zero-based index into Font.pages. An omitted page stays None.
+    The page number is a zero-based index into Font.pages.
     """
 
     x: int
@@ -79,8 +79,8 @@ class Glyph:
     x_offset: int
     y_offset: int
     x_advance: int
-    page: int | None = None
-    channel: Channel | None = None
+    page: int
+    channel: Channel
 
 
 @dataclass
