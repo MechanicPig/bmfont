@@ -18,17 +18,7 @@ def loads(data: bytes | str, /) -> Font:
 
 def dump(font: Font, fp: Writer[bytes], /) -> None:
     """Validate and encode before writing UTF-8 XML. Leave the stream open."""
-    data = dumps(font)
-    offset = 0
-    size = len(data)
-    while offset < len(data):
-        # On a short write, limit subsequent copies to what the writer accepted.
-        chunk = data[offset : offset + size]
-        written = fp.write(chunk)
-        if written is None or written <= 0 or written > len(chunk):
-            raise OSError(f'Invalid byte count returned by write(): {written!r}')
-        offset += written
-        size = written
+    fp.write(dumps(font))
 
 
 def dumps(font: Font, /) -> bytes:

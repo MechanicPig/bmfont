@@ -148,7 +148,7 @@ font.validate()
 | `bmfont.dump(font, fp)` | 字体和可写二进制流 `io.Writer[bytes]` | `None` |
 | `bmfont.dumps(font)` | 字体 | 带 XML 声明的 UTF-8 `bytes` |
 
-参数按位置传入。`load()` 从当前位置读到流末尾，`dump()` 从当前位置写入。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。字节输入由标准库 `ElementTree` 根据 XML 编码解析。已有字符串直接交给 `loads()`。
+参数按位置传入。`load()` 调用一次 `fp.read()`，`dump()` 调用一次 `fp.write(data)`。调用方应提供能从当前位置读到末尾或完整写入数据的流。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。字节输入由标准库 `ElementTree` 根据 XML 编码解析。已有字符串直接交给 `loads()`。
 
 下面用内存流演示修改推进距离。换成磁盘文件时分别用 `rb` 和 `wb` 打开。
 
@@ -167,7 +167,7 @@ with BytesIO() as stream:
 
 ### 读取规则
 
-根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。记录的属性见[字段映射](#字段映射)。整数按十进制解析，布尔值使用 `0` 或 `1`。
+根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。记录的属性见[字段映射](#字段映射)。整数使用 ASCII 十进制数字，可带正负号，不接受下划线。布尔值使用 `0` 或 `1`。
 
 为兼容 [libGDX 的 BitmapFontWriter](https://github.com/libgdx/libgdx/blob/gdx-parent-1.10.0/extensions/gdx-tools/src/com/badlogic/gdx/tools/bmfont/BitmapFontWriter.java#L200-L208)，缺少 `info.outline` 时按 `0` 读取，重新写出时显式生成 `outline="0"`。显式空值、无法解析为整数的值和其他必填属性缺失仍会触发 `ValueError`。
 
@@ -180,4 +180,4 @@ with BytesIO() as stream:
 
 写出按当前列表和字典的迭代顺序生成记录，重新计算计数和连续页号，保留零页字体。没有字偶调整时省略 `<kernings>`。标准字段按值往返，原文空白、注释、属性顺序和数字的拼写不保留。
 
-`dump()` 在第一次写入前完成 `font.validate()` 和 XML 编码，非法 XML 字符会触发 `ValueError`。底层 I/O 异常原样传递，已经写出的部分不会回滚。用 `wb` 打开文件会立即截断它，若希望先确认能否编码，可先调用 `dumps()`，再打开目标文件写入。
+`dump()` 在写入前完成 `font.validate()` 和 XML 编码，非法 XML 字符会触发 `ValueError`。底层 I/O 异常原样传递，已经写出的部分不会回滚。用 `wb` 打开文件会立即截断它，若希望先确认能否编码，可先调用 `dumps()`，再打开目标文件写入。

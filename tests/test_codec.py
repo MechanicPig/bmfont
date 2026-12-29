@@ -1,5 +1,6 @@
 """BMFont's public XML interface, using descriptors independent of the encoder."""
 
+from enum import Enum
 from io import BytesIO
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -93,6 +94,17 @@ def test_output_has_standard_element_and_attribute_names_and_values() -> None:
     assert bmfont.loads(data) == font
 
 
+def test_integer_subclasses_roundtrip_as_decimal_values() -> None:
+    class Size(int, Enum):
+        LARGE = 32
+
+    font = bmfont.loads(_XML)
+    font.info.size = Size.LARGE
+    font.info.padding = (True, 2, 3, 4)
+    font.chars[-1].x = False
+    assert bmfont.loads(bmfont.dumps(font)) == font
+
+
 def test_encoded_and_decoded_inputs_respect_their_own_encoding() -> None:
     xml = _XML.replace('UTF-8', 'UTF-16')
     expected = bmfont.loads(_XML)
@@ -172,6 +184,7 @@ def test_streams_start_at_their_current_positions_and_remain_open_on_error() -> 
         ('padding="1,2,3,4"', 'padding="1,2"', 'info.*padding'),
         ('spacing="5,6"', 'spacing="5,6,7"', 'info.*spacing'),
         ('aa="4"', 'aa="4_0"', 'info.*aa'),
+        ('aa="4"', 'aa="４"', 'info.*aa'),
         ('base="28"', 'base="unknown"', 'common.*base'),
         ('redChnl="1"', 'redChnl="5"', 'common.*redChnl'),
         ('id="1" file', 'id="0" file', r'page\[1\].*id=1.*0'),
@@ -231,30 +244,6 @@ def test_rejects_invalid_xml_characters_before_writing(bad: str) -> None:
     with pytest.raises(ValueError, match=r'page\[1\].file'):
         bmfont.dump(font, target)
     assert not target.getvalue()
-
-
-def test_dump_handles_short_writes() -> None:
-    class ShortWriter:
-        def __init__(self) -> None:
-            self.content = bytearray()
-
-        def write(self, data: bytes) -> int:
-            self.content.extend(data[:7])
-            return min(len(data), 7)
-
-    font = bmfont.loads(_XML)
-    target = ShortWriter()
-    bmfont.dump(font, target)
-    assert target.content == bmfont.dumps(font)
-
-
-def test_dump_reports_a_stalled_writer() -> None:
-    class StalledWriter:
-        def write(self, data: bytes) -> int:
-            return 0
-
-    with pytest.raises(OSError):
-        bmfont.dump(bmfont.loads(_XML), StalledWriter())
 
 
 def test_io_errors_propagate() -> None:

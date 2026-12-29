@@ -3,16 +3,17 @@
 import re
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
+from operator import index
 from xml.etree import ElementTree as ET
 
 from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Glyph
 
-_INTEGER = re.compile(r'[+-]?[0-9]+')
 _INVALID_XML = re.compile(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
 
 
 def _integer(value: str) -> int:
-    if not _INTEGER.fullmatch(value.strip()):
+    value = value.strip()
+    if not value.isascii() or '_' in value:
         raise ValueError('expected a decimal integer')
     return int(value)
 
@@ -45,7 +46,7 @@ def _channel(value: str) -> Channel:
     return Channel(mask)
 
 
-def _take[T](attrs: dict[str, str], name: str, convert: Callable[[str], T]) -> T:
+def _take[T](attrs: dict[str, str], name: str, convert: Callable[[str], T] = _integer) -> T:
     value = attrs.pop(name)
     try:
         return convert(value)
@@ -95,7 +96,7 @@ def _iter_records(section: ET.Element, tag: str) -> Iterator[ET.Element]:
     with _attributes(section) as attrs:
         if tag != 'page':
             # Counts can be stale. Check their syntax and consume every actual record.
-            _take(attrs, 'count', _integer)
+            _take(attrs, 'count')
     for node in section:
         if node.tag != tag:
             raise ValueError(f'Unexpected <{node.tag}> in <{section.tag}>')
@@ -106,29 +107,29 @@ def _info(node: ET.Element) -> FontInfo:
     with _attributes(node) as attrs:
         return FontInfo(
             face=attrs.pop('face'),
-            size=_take(attrs, 'size', _integer),
+            size=_take(attrs, 'size'),
             bold=_take(attrs, 'bold', _boolean),
             italic=_take(attrs, 'italic', _boolean),
             charset=attrs.pop('charset'),
             unicode=_take(attrs, 'unicode', _boolean),
-            height_percent=_take(attrs, 'stretchH', _integer),
+            height_percent=_take(attrs, 'stretchH'),
             smooth=_take(attrs, 'smooth', _boolean),
-            aa=_take(attrs, 'aa', _integer),
+            aa=_take(attrs, 'aa'),
             padding=_take(attrs, 'padding', _padding),
             spacing=_take(attrs, 'spacing', _spacing),
             # libGDX's BitmapFontWriter omits outline from its XML output.
-            outline=_take(attrs, 'outline', _integer) if 'outline' in attrs else 0,
+            outline=_take(attrs, 'outline') if 'outline' in attrs else 0,
         )
 
 
 def _layout(node: ET.Element) -> FontLayout:
     with _attributes(node) as attrs:
-        _take(attrs, 'pages', _integer)
+        _take(attrs, 'pages')
         return FontLayout(
-            line_height=_take(attrs, 'lineHeight', _integer),
-            baseline=_take(attrs, 'base', _integer),
-            page_width=_take(attrs, 'scaleW', _integer),
-            page_height=_take(attrs, 'scaleH', _integer),
+            line_height=_take(attrs, 'lineHeight'),
+            baseline=_take(attrs, 'base'),
+            page_width=_take(attrs, 'scaleW'),
+            page_height=_take(attrs, 'scaleH'),
             packed=_take(attrs, 'packed', _boolean),
             alpha=_take(attrs, 'alphaChnl', _content),
             red=_take(attrs, 'redChnl', _content),
@@ -148,35 +149,35 @@ def decode(data: bytes | str) -> Font:
     font = Font(_info(sections['info']), _layout(sections['common']))
     for i, node in enumerate(_iter_records(sections['pages'], 'page')):
         with _attributes(node, i) as attrs:
-            page = _take(attrs, 'id', _integer)
+            page = _take(attrs, 'id')
             if page != i:
                 raise ValueError(f'Expected id={i}, got {page}')
             font.pages.append(attrs.pop('file'))
 
     for i, node in enumerate(_iter_records(sections['chars'], 'char')):
         with _attributes(node, i) as attrs:
-            code = _take(attrs, 'id', _integer)
+            code = _take(attrs, 'id')
             if code in font.chars:
                 raise ValueError(f'Duplicate character id={code}')
             font.chars[code] = Glyph(
-                x=_take(attrs, 'x', _integer),
-                y=_take(attrs, 'y', _integer),
-                width=_take(attrs, 'width', _integer),
-                height=_take(attrs, 'height', _integer),
-                x_offset=_take(attrs, 'xoffset', _integer),
-                y_offset=_take(attrs, 'yoffset', _integer),
-                x_advance=_take(attrs, 'xadvance', _integer),
-                page=_take(attrs, 'page', _integer),
+                x=_take(attrs, 'x'),
+                y=_take(attrs, 'y'),
+                width=_take(attrs, 'width'),
+                height=_take(attrs, 'height'),
+                x_offset=_take(attrs, 'xoffset'),
+                y_offset=_take(attrs, 'yoffset'),
+                x_advance=_take(attrs, 'xadvance'),
+                page=_take(attrs, 'page'),
                 channel=_take(attrs, 'chnl', _channel),
             )
 
     if 'kernings' in sections:
         for i, node in enumerate(_iter_records(sections['kernings'], 'kerning')):
             with _attributes(node, i) as attrs:
-                pair = _take(attrs, 'first', _integer), _take(attrs, 'second', _integer)
+                pair = _take(attrs, 'first'), _take(attrs, 'second')
                 if pair in font.kernings:
                     raise ValueError(f'Duplicate kerning pair {pair}')
-                font.kernings[pair] = _take(attrs, 'amount', _integer)
+                font.kernings[pair] = _take(attrs, 'amount')
     return font
 
 
@@ -187,6 +188,10 @@ def _text(value: str, field: str) -> str:
     return value
 
 
+def _decimal(value: int) -> str:
+    return str(index(value))
+
+
 def encode(font: Font) -> bytes:
     """Emit the complete descriptor with derived counts and sequential page IDs."""
     root = ET.Element('font')
@@ -195,57 +200,61 @@ def encode(font: Font) -> bytes:
         root,
         'info',
         face=_text(info.face, 'info.face'),
-        size=str(info.size),
-        bold=str(int(info.bold)),
-        italic=str(int(info.italic)),
+        size=_decimal(info.size),
+        bold=_decimal(info.bold),
+        italic=_decimal(info.italic),
         charset=_text(info.charset, 'info.charset'),
-        unicode=str(int(info.unicode)),
-        stretchH=str(info.height_percent),
-        smooth=str(int(info.smooth)),
-        aa=str(info.aa),
-        padding=','.join(map(str, info.padding)),
-        spacing=','.join(map(str, info.spacing)),
-        outline=str(info.outline),
+        unicode=_decimal(info.unicode),
+        stretchH=_decimal(info.height_percent),
+        smooth=_decimal(info.smooth),
+        aa=_decimal(info.aa),
+        padding=','.join(map(_decimal, info.padding)),
+        spacing=','.join(map(_decimal, info.spacing)),
+        outline=_decimal(info.outline),
     )
     layout = font.layout
     ET.SubElement(
         root,
         'common',
-        lineHeight=str(layout.line_height),
-        base=str(layout.baseline),
-        scaleW=str(layout.page_width),
-        scaleH=str(layout.page_height),
-        pages=str(len(font.pages)),
-        packed=str(int(layout.packed)),
-        alphaChnl=str(layout.alpha.value),
-        redChnl=str(layout.red.value),
-        greenChnl=str(layout.green.value),
-        blueChnl=str(layout.blue.value),
+        lineHeight=_decimal(layout.line_height),
+        base=_decimal(layout.baseline),
+        scaleW=_decimal(layout.page_width),
+        scaleH=_decimal(layout.page_height),
+        pages=_decimal(len(font.pages)),
+        packed=_decimal(layout.packed),
+        alphaChnl=_decimal(layout.alpha.value),
+        redChnl=_decimal(layout.red.value),
+        greenChnl=_decimal(layout.green.value),
+        blueChnl=_decimal(layout.blue.value),
     )
     pages = ET.SubElement(root, 'pages')
     for i, name in enumerate(font.pages):
-        ET.SubElement(pages, 'page', id=str(i), file=_text(name, f'page[{i}].file'))
-    chars = ET.SubElement(root, 'chars', count=str(len(font.chars)))
+        ET.SubElement(pages, 'page', id=_decimal(i), file=_text(name, f'page[{i}].file'))
+    chars = ET.SubElement(root, 'chars', count=_decimal(len(font.chars)))
     for code, glyph in font.chars.items():
         ET.SubElement(
             chars,
             'char',
-            id=str(code),
-            x=str(glyph.x),
-            y=str(glyph.y),
-            width=str(glyph.width),
-            height=str(glyph.height),
-            xoffset=str(glyph.x_offset),
-            yoffset=str(glyph.y_offset),
-            xadvance=str(glyph.x_advance),
-            page=str(glyph.page),
-            chnl=str(glyph.channel.value),
+            id=_decimal(code),
+            x=_decimal(glyph.x),
+            y=_decimal(glyph.y),
+            width=_decimal(glyph.width),
+            height=_decimal(glyph.height),
+            xoffset=_decimal(glyph.x_offset),
+            yoffset=_decimal(glyph.y_offset),
+            xadvance=_decimal(glyph.x_advance),
+            page=_decimal(glyph.page),
+            chnl=_decimal(glyph.channel.value),
         )
     if font.kernings:
-        kernings = ET.SubElement(root, 'kernings', count=str(len(font.kernings)))
+        kernings = ET.SubElement(root, 'kernings', count=_decimal(len(font.kernings)))
         for (first, second), amount in font.kernings.items():
             ET.SubElement(
-                kernings, 'kerning', first=str(first), second=str(second), amount=str(amount)
+                kernings,
+                'kerning',
+                first=_decimal(first),
+                second=_decimal(second),
+                amount=_decimal(amount),
             )
     ET.indent(root)
     return ET.tostring(root, encoding='utf-8', xml_declaration=True)
