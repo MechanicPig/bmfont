@@ -8,7 +8,7 @@ from enum import IntEnum
 from io import BytesIO
 from struct import Struct, error as StructError
 
-from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Glyph
+from .model import Channel, ChannelContent, FontData, FontInfo, FontLayout, Glyph
 
 MAGIC = b'BMF'
 _VERSION = 3
@@ -220,7 +220,7 @@ def _read_kernings(block: memoryview[int]) -> dict[tuple[int, int], int]:
     return kernings
 
 
-def decode[F: Font](cls: type[F], data: bytes, encoding: str) -> F:
+def decode[F: FontData](cls: type[F], data: bytes, encoding: str) -> F:
     """Read a v3 descriptor without validating editable layout values."""
     blocks = _blocks(data)
     _check_encoding(encoding)
@@ -272,15 +272,14 @@ def _encode_info(info: FontInfo, encoding: str) -> bytes:
         raise
 
 
-def _encode_common(font: Font) -> bytes:
-    layout = font.layout
+def _encode_common(layout: FontLayout, page_count: int) -> bytes:
     try:
         return _COMMON.pack(
             layout.line_height,
             layout.baseline,
             layout.page_width,
             layout.page_height,
-            len(font.pages),
+            page_count,
             _PACKED if layout.packed else 0,
             layout.alpha.value,
             layout.red.value,
@@ -288,7 +287,7 @@ def _encode_common(font: Font) -> bytes:
             layout.blue.value,
         )
     except StructError as error:
-        error.add_note(f'layout = {layout!r}, pages = {len(font.pages)}')
+        error.add_note(f'layout = {layout!r}, pages = {page_count}')
         raise
 
 
@@ -318,7 +317,7 @@ def _block_header(kind: _Block, size: int) -> bytes:
         raise
 
 
-def encode(font: Font, encoding: str) -> bytes:
+def encode(font: FontData, encoding: str) -> bytes:
     """Write canonical v3 blocks without truncating out-of-range model values."""
     _check_encoding(encoding)
     out = BytesIO()
@@ -327,7 +326,7 @@ def encode(font: Font, encoding: str) -> bytes:
     write(bytes([_VERSION]))
     for tag, block in (
         (_Block.INFO, _encode_info(font.info, encoding)),
-        (_Block.COMMON, _encode_common(font)),
+        (_Block.COMMON, _encode_common(font.layout, len(font.pages))),
         (_Block.PAGES, _encode_pages(font.pages, encoding)),
     ):
         write(_block_header(tag, len(block)))

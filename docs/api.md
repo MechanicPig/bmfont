@@ -144,7 +144,7 @@ font.validate()
 
 ## 描述文件读写
 
-通过 [`Font`](../src/bmfont/model.py) 的类方法从已有描述文件创建字体，通过实例方法写出当前字体。读取时默认按内容识别格式，也可以通过 `fmt` 指定唯一的解析格式。写出默认使用 XML，转换为其他格式时传入 `fmt='text'` 或 `fmt='binary'`。
+从 `bmfont` 导入 [`Font`](../src/bmfont/font.py)，通过类方法读取描述文件，通过实例方法写出当前字体。读取时默认按内容识别格式，也可以通过 `fmt` 指定唯一的解析格式。写出默认使用 XML，转换为其他格式时传入 `fmt='text'` 或 `fmt='binary'`。
 
 | 调用 | 输入 | 返回值 |
 |---|---|---|
@@ -156,7 +156,7 @@ font.validate()
 
 数据和流按位置传入，`fmt` 和 `encoding` 只接受关键字参数。`bmfont.Format` 是 `Literal['xml', 'text', 'binary']` 的类型别名。`Font.from_string()` 只支持 `'xml'` 和 `'text'`，无需指定编码。
 
-三个读取方法都返回调用它们的类的实例。子类需要兼容 `Font` 的构造签名，构造时即可访问完整的页面、字形和字偶数据。
+三个读取方法都返回调用它们的类的实例。子类需要兼容 `Font` 的构造签名，构造时即可访问完整的页面、字形和字偶数据。子类可以重写 `validate()`，先调用 `super().validate()` 再检查额外约束。读取时允许保留待修复的数据，`to_bytes()` 和 `write()` 会在写出前调用子类的校验方法。
 
 `Font.read()` 调用一次 `fp.read()`，`font.write()` 调用一次 `fp.write(data)`。调用方应提供能从当前位置读到末尾或完整写入数据的流。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。
 
@@ -201,7 +201,7 @@ assert Font.from_bytes(xml) == edited
 
 [XML 格式](../src/bmfont/_xml.py)的根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。错误中的 `char[0]` 表示第一条字形记录。
 
-两种格式共用[字段映射](#字段映射)。整数使用 ASCII 十进制数字，可带正负号，不接受下划线。布尔值使用 `0` 或 `1`。
+两种格式共用[字段映射](#字段映射)和[记录转换逻辑](../src/bmfont/_records.py)。整数使用 ASCII 十进制数字，可带正负号，不接受下划线。布尔值使用 `0` 或 `1`。
 
 为兼容 [libGDX 的 BitmapFontWriter](https://github.com/libgdx/libgdx/blob/gdx-parent-1.10.0/extensions/gdx-tools/src/com/badlogic/gdx/tools/bmfont/BitmapFontWriter.java#L200-L208)，缺少 `info.outline` 时按 `0` 读取，重新写出时显式生成 `outline="0"`。显式空值、无法解析为整数的值和其他必填属性缺失仍会触发 `ValueError`。
 
@@ -250,3 +250,9 @@ chars[65] = Glyph(x=0, y=0, width=16, height=24, x_offset=65536, y_offset=4, x_a
 文本使用 CRLF 换行，`face`、`charset` 和 `file` 用双引号包围。反斜杠没有转义含义。字段含双引号、回车或换行时，文本写出会抛出 `ValueError`，可改用 XML 保留这些字符。XML 输出带编码声明，无法直接编码的字符可由 `ElementTree` 写成数字字符引用。三种格式都拒绝 NUL 和孤立的代理码位，XML 还会拒绝其他非法 XML 字符。
 
 `font.write()` 在写入前完成 `font.validate()` 和编码。底层 I/O 异常原样传递，已经写出的部分不会回滚。用 `wb` 打开文件会立即截断它，若希望先确认能否编码，可先调用 `font.to_bytes()`，再打开目标文件写入。
+
+## 模块分工
+
+[`Font`](../src/bmfont/font.py) 继承内部数据类 [`FontData`](../src/bmfont/model.py) 的字段和校验方法，提供公开的读写接口。`FontData` 不从包顶层导出。
+
+[`_codec`](../src/bmfont/_codec.py) 负责识别和选择格式。各格式的解码器收集完整数据后，用调用方传入的类构造实例，无需导入 `Font`。文本和 XML 通过 [`_records`](../src/bmfont/_records.py) 按记录转换字段。每个转换函数只接收所需的数据，例如生成 `common` 属性只需布局和页数。

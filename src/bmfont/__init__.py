@@ -1,6 +1,7 @@
 """Editable descriptions of AngelCode bitmap fonts."""
 
-from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Format, Glyph
+from .font import Font
+from .model import Channel, ChannelContent, FontInfo, FontLayout, Format, Glyph
 
 __all__ = [
     'Channel',

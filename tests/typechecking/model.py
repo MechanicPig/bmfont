@@ -2,6 +2,7 @@
 
 # pyright: reportUnnecessaryTypeIgnoreComment=error
 
+from dataclasses import replace
 from io import BytesIO
 from typing import assert_type
 
@@ -19,7 +20,8 @@ def read_and_write(data: bytes, text: str) -> None:
     assert_type(font.write(BytesIO()), None)
     assert_type(font.to_bytes(), bytes)
     fmt: bmfont.Format = 'text'
-    assert_type(CustomFont.read(BytesIO(data), fmt=fmt, encoding='gbk'), CustomFont)
+    custom = assert_type(CustomFont.read(BytesIO(data), fmt=fmt, encoding='gbk'), CustomFont)
+    assert_type(replace(custom, pages=['sheet.png']), CustomFont)
     assert_type(CustomFont.from_string(text, fmt=fmt), CustomFont)
     assert_type(CustomFont.from_bytes(data, fmt='binary', encoding='gbk'), CustomFont)
     assert_type(font.write(BytesIO(), fmt=fmt, encoding='gbk'), None)

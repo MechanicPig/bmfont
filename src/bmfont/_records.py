@@ -1,10 +1,10 @@
 """Map the fields shared by AngelCode text and XML records to the font model."""
 
 import operator as op
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 
-from .model import Channel, ChannelContent, Font, FontInfo, FontLayout, Glyph
+from .model import Channel, ChannelContent, FontInfo, FontLayout, Glyph
 
 
 def _integer(value: str) -> int:
@@ -159,14 +159,13 @@ def info_attrs(info: FontInfo, render: _RenderString) -> dict[str, str]:
     )
 
 
-def common_attrs(font: Font) -> dict[str, str]:
-    layout = font.layout
+def common_attrs(layout: FontLayout, page_count: int) -> dict[str, str]:
     return dict(
         lineHeight=_decimal(layout.line_height),
         base=_decimal(layout.baseline),
         scaleW=_decimal(layout.page_width),
         scaleH=_decimal(layout.page_height),
-        pages=_decimal(len(font.pages)),
+        pages=_decimal(page_count),
         packed=_decimal(layout.packed),
         alphaChnl=_decimal(layout.alpha.value),
         redChnl=_decimal(layout.red.value),
@@ -175,13 +174,13 @@ def common_attrs(font: Font) -> dict[str, str]:
     )
 
 
-def iter_pages(font: Font, render: _RenderString) -> Iterator[dict[str, str]]:
-    for i, name in enumerate(font.pages):
+def iter_pages(pages: Iterable[str], render: _RenderString) -> Iterator[dict[str, str]]:
+    for i, name in enumerate(pages):
         yield {'id': _decimal(i), 'file': render(str.__str__(name), f'page[{i}].file')}
 
 
-def iter_chars(font: Font) -> Iterator[dict[str, str]]:
-    for code, glyph in font.chars.items():
+def iter_chars(chars: Mapping[int, Glyph]) -> Iterator[dict[str, str]]:
+    for code, glyph in chars.items():
         yield dict(
             id=_decimal(code),
             x=_decimal(glyph.x),
@@ -196,6 +195,6 @@ def iter_chars(font: Font) -> Iterator[dict[str, str]]:
         )
 
 
-def iter_kernings(font: Font) -> Iterator[dict[str, str]]:
-    for (first, second), amount in font.kernings.items():
+def iter_kernings(kernings: Mapping[tuple[int, int], int]) -> Iterator[dict[str, str]]:
+    for (first, second), amount in kernings.items():
         yield {'first': _decimal(first), 'second': _decimal(second), 'amount': _decimal(amount)}

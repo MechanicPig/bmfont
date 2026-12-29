@@ -42,6 +42,7 @@ exclude = [".bmfont", ".venv"]
 pythonVersion = "3.14"
 typeCheckingMode = "standard"
 reportDeprecated = "warning"
+reportImportCycles = "error"
 venvPath = "."
 venv = ".venv"
 

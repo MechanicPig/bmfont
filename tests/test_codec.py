@@ -1,6 +1,6 @@
 """XML compatibility, stream handling and conversion between descriptor formats."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from io import BytesIO
 from xml.etree import ElementTree as ET
@@ -249,15 +249,34 @@ def test_subclass_receives_the_complete_descriptor(fmt: bmfont.Format) -> None:
         def __post_init__(self) -> None:
             self.counts = len(self.pages), len(self.chars), len(self.kernings)
 
-    font = bmfont.Font.from_string(_XML)
-    font.pages = ['a.png', 'b.png']
+    font = replace(
+        bmfont.Font.from_string(_XML),
+        pages=['a.png', 'b.png', 'c.png'],
+        kernings={(-1, 131072): -3},
+    )
     data = font.to_bytes(fmt=fmt)
     parsed = CustomFont.from_bytes(data)
     assert isinstance(parsed, CustomFont)
-    assert parsed.counts == (2, 2, 2)
+    assert parsed.counts == (3, 2, 1)
+    assert parsed.to_bytes(fmt=fmt) == data
     assert CustomFont.read(BytesIO(data)) == parsed
     if fmt != 'binary':
         assert CustomFont.from_string(data.decode()) == parsed
+
+
+def test_write_applies_subclass_validation_after_editing() -> None:
+    class SinglePageFont(bmfont.Font):
+        def validate(self) -> None:
+            super().validate()
+            if len(self.pages) != 1:
+                raise ValueError('Expected one page')
+
+    font = SinglePageFont.from_string(_XML)
+    with pytest.raises(ValueError, match='Expected one page'):
+        font.to_bytes()
+    font.pages.pop()
+    font.chars[131072].page = 0
+    assert SinglePageFont.from_bytes(font.to_bytes()) == font
 
 
 def test_bytes_and_string_constructors_reject_the_wrong_input_type() -> None:

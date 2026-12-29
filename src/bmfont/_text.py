@@ -5,8 +5,21 @@ from codecs import iterencode
 from collections.abc import Callable, Iterator
 from io import BytesIO, StringIO
 
-from . import _records
-from .model import Font, Glyph
+from ._records import (
+    add_char,
+    add_kerning,
+    add_page,
+    attributes,
+    check_count,
+    common_attrs,
+    info_attrs,
+    iter_chars,
+    iter_kernings,
+    iter_pages,
+    read_info,
+    read_layout,
+)
+from .model import FontData, Glyph
 
 _FIELD = re.compile(r'(\w+)[ \t]*=[ \t]*("[^"]*"|[^ \t"=]+)(?:[ \t]+|$)', re.ASCII)
 _UNQUOTABLE = re.compile(r'["\r\n\0\ud800-\udfff]')
@@ -45,33 +58,33 @@ def _header[T](rows: _Rows, expected: str, parse: Callable[[dict[str, str]], T])
         raise ValueError(f'Missing {expected} record') from None
     if tag != expected:
         raise ValueError(f'Expected {expected} on line {lineno}, got {tag}')
-    with _records.attributes(f'line {lineno}: {tag}', attrs):
+    with attributes(f'line {lineno}: {tag}', attrs):
         return parse(attrs)
 
 
-def decode[F: Font](cls: type[F], data: bytes | str) -> F:
+def decode[F: FontData](cls: type[F], data: bytes | str) -> F:
     """Read the two headers, pages, characters and optional kerning pairs in order."""
     text = data.decode('utf-8-sig') if isinstance(data, bytes) else data
     rows = _iter_rows(text)
-    info = _header(rows, 'info', _records.read_info)
-    layout = _header(rows, 'common', _records.read_layout)
+    info = _header(rows, 'info', read_info)
+    layout = _header(rows, 'common', read_layout)
 
     pages: list[str] = []
     chars: dict[int, Glyph] = {}
     kernings: dict[tuple[int, int], int] = {}
     section = 'pages'
     for lineno, tag, attrs in rows:
-        with _records.attributes(f'line {lineno}: {tag}', attrs):
+        with attributes(f'line {lineno}: {tag}', attrs):
             match section, tag:
                 case 'pages', 'page':
-                    _records.add_page(pages, attrs)
+                    add_page(pages, attrs)
                 case ('pages', 'chars') | ('chars', 'kernings'):
-                    _records.check_count(attrs)
+                    check_count(attrs)
                     section = tag
                 case 'chars', 'char':
-                    _records.add_char(chars, attrs)
+                    add_char(chars, attrs)
                 case 'kernings', 'kerning':
-                    _records.add_kerning(kernings, attrs)
+                    add_kerning(kernings, attrs)
                 case _:
                     raise ValueError(f'Unexpected record in {section} section')
     if section == 'pages':
@@ -91,21 +104,21 @@ def _line(tag: str, attrs: dict[str, str]) -> str:
     return f'{tag} {fields}\r\n'
 
 
-def _iter_lines(font: Font) -> Iterator[str]:
-    yield _line('info', _records.info_attrs(font.info, _quote))
-    yield _line('common', _records.common_attrs(font))
-    for attrs in _records.iter_pages(font, _quote):
+def _iter_lines(font: FontData) -> Iterator[str]:
+    yield _line('info', info_attrs(font.info, _quote))
+    yield _line('common', common_attrs(font.layout, len(font.pages)))
+    for attrs in iter_pages(font.pages, _quote):
         yield _line('page', attrs)
     yield _line('chars', {'count': str(len(font.chars))})
-    for attrs in _records.iter_chars(font):
+    for attrs in iter_chars(font.chars):
         yield _line('char', attrs)
     if font.kernings:
         yield _line('kernings', {'count': str(len(font.kernings))})
-        for attrs in _records.iter_kernings(font):
+        for attrs in iter_kernings(font.kernings):
             yield _line('kerning', attrs)
 
 
-def encode(font: Font, encoding: str) -> bytes:
+def encode(font: FontData, encoding: str) -> bytes:
     """Use a single encoder across records, including for encodings with a BOM."""
     out = BytesIO()
     out.writelines(iterencode(_iter_lines(font), encoding))

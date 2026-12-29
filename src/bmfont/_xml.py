@@ -6,13 +6,26 @@ from collections.abc import Iterator
 from contextlib import AbstractContextManager
 from xml.etree import ElementTree as ET
 
-from . import _records
-from .model import Font, Glyph
+from ._records import (
+    add_char,
+    add_kerning,
+    add_page,
+    attributes,
+    check_count,
+    common_attrs,
+    info_attrs,
+    iter_chars,
+    iter_kernings,
+    iter_pages,
+    read_info,
+    read_layout,
+)
+from .model import FontData, Glyph
 
 _INVALID_XML = re.compile(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
 
 
-def _attributes(
+def _node_attrs(
     node: ET.Element, index: int | None = None
 ) -> AbstractContextManager[dict[str, str]]:
     path = node.tag if index is None else f'{node.tag}[{index}]'
@@ -22,7 +35,7 @@ def _attributes(
         raise ValueError(f'Unexpected text after {path}')
     if len(node) and node.tag not in ('font', 'pages', 'chars', 'kernings'):
         raise ValueError(f'Unexpected <{node[0].tag}> in {path}')
-    return _records.attributes(path, node.attrib)
+    return attributes(path, node.attrib)
 
 
 def _sections(root: ET.Element) -> dict[str, ET.Element]:
@@ -30,7 +43,7 @@ def _sections(root: ET.Element) -> dict[str, ET.Element]:
         raise ValueError(f'Expected <font>, got <{root.tag}>')
     required = ('info', 'common', 'pages', 'chars')
     sections: dict[str, ET.Element] = {}
-    with _attributes(root):
+    with _node_attrs(root):
         for node in root:
             if node.tag not in required and node.tag != 'kernings':
                 raise ValueError(f'Unknown section <{node.tag}> in <font>')
@@ -44,16 +57,16 @@ def _sections(root: ET.Element) -> dict[str, ET.Element]:
 
 
 def _iter_records(section: ET.Element, tag: str) -> Iterator[ET.Element]:
-    with _attributes(section) as attrs:
+    with _node_attrs(section) as attrs:
         if tag != 'page':
-            _records.check_count(attrs)
+            check_count(attrs)
     for node in section:
         if node.tag != tag:
             raise ValueError(f'Unexpected <{node.tag}> in <{section.tag}>')
         yield node
 
 
-def decode[F: Font](cls: type[F], data: bytes | str) -> F:
+def decode[F: FontData](cls: type[F], data: bytes | str) -> F:
     """Read the declared values without forcing a possibly broken layout to validate."""
     try:
         root = ET.fromstring(data)
@@ -61,24 +74,24 @@ def decode[F: Font](cls: type[F], data: bytes | str) -> F:
         raise ValueError(f'Invalid BMFont XML: {error}') from error
 
     sections = _sections(root)
-    with _attributes(sections['info']) as attrs:
-        info = _records.read_info(attrs)
-    with _attributes(sections['common']) as attrs:
-        layout = _records.read_layout(attrs)
+    with _node_attrs(sections['info']) as attrs:
+        info = read_info(attrs)
+    with _node_attrs(sections['common']) as attrs:
+        layout = read_layout(attrs)
 
     pages: list[str] = []
     chars: dict[int, Glyph] = {}
     kernings: dict[tuple[int, int], int] = {}
     for i, node in enumerate(_iter_records(sections['pages'], 'page')):
-        with _attributes(node, i) as attrs:
-            _records.add_page(pages, attrs)
+        with _node_attrs(node, i) as attrs:
+            add_page(pages, attrs)
     for i, node in enumerate(_iter_records(sections['chars'], 'char')):
-        with _attributes(node, i) as attrs:
-            _records.add_char(chars, attrs)
+        with _node_attrs(node, i) as attrs:
+            add_char(chars, attrs)
     if 'kernings' in sections:
         for i, node in enumerate(_iter_records(sections['kernings'], 'kerning')):
-            with _attributes(node, i) as attrs:
-                _records.add_kerning(kernings, attrs)
+            with _node_attrs(node, i) as attrs:
+                add_kerning(kernings, attrs)
     return cls(info, layout, pages=pages, chars=chars, kernings=kernings)
 
 
@@ -89,21 +102,21 @@ def _string(value: str, field: str) -> str:
     return value
 
 
-def encode(font: Font, encoding: str) -> bytes:
+def encode(font: FontData, encoding: str) -> bytes:
     """Emit the complete descriptor with derived counts and sequential page IDs."""
     encoding = lookup(encoding).name
     root = ET.Element('font')
-    ET.SubElement(root, 'info', _records.info_attrs(font.info, _string))
-    ET.SubElement(root, 'common', _records.common_attrs(font))
+    ET.SubElement(root, 'info', info_attrs(font.info, _string))
+    ET.SubElement(root, 'common', common_attrs(font.layout, len(font.pages)))
     pages = ET.SubElement(root, 'pages')
-    for attrs in _records.iter_pages(font, _string):
+    for attrs in iter_pages(font.pages, _string):
         ET.SubElement(pages, 'page', attrs)
     chars = ET.SubElement(root, 'chars', count=str(len(font.chars)))
-    for attrs in _records.iter_chars(font):
+    for attrs in iter_chars(font.chars):
         ET.SubElement(chars, 'char', attrs)
     if font.kernings:
         kernings = ET.SubElement(root, 'kernings', count=str(len(font.kernings)))
-        for attrs in _records.iter_kernings(font):
+        for attrs in iter_kernings(font.kernings):
             ET.SubElement(kernings, 'kerning', attrs)
     ET.indent(root)
     if encoding == 'utf-8-sig':
