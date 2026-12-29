@@ -118,22 +118,28 @@ assert mask & Channel.ALPHA == Channel.ALPHA
 
 ## 校验字体
 
-编辑过程中可以暂时留下无效引用。修改完成后调用 `font.validate()` 检查当前状态。成功返回 `None`，遇到第一个问题时抛出 `ValueError`，消息包含字段名或字符 ID 和相关数值。校验不修改数据，也不缓存结果。
+可以在组装字体前分别校验生成参数、布局和字形，编辑完成后调用 `font.validate()` 检查整份字体。各方法成功时返回 `None`，遇到第一个问题时抛出 `ValueError`。校验不修改数据，也不缓存结果。
 
 例如，接着上面的构造示例，把 A 移到新增的第 1 页。可以先修改字形再追加页面。
 
 ```python
 glyph = font.chars[ord('A')]
 glyph.page = 1
+glyph.validate(font.layout)
 font.pages.append('sheet2.png')
 font.validate()
 ```
 
-| 检查对象 | 规则 |
+| 调用 | 规则 |
 |---|---|
-| `font.info` | `height_percent` 和 `aa` 为正整数。`outline` 非负。`padding` 和 `spacing` 分别包含四个和两个非负值。 |
-| `font.layout` | `line_height` 为正，`baseline` 在 0 和行高之间，含两端。页面宽高非负，有页面时必须大于 0。 |
-| `font.chars` | 每个字形都满足 `0 <= page < len(font.pages)`。矩形的坐标及宽高非负，右边和下边允许恰好落在页面边界上。 |
+| `font.info.validate()` | `height_percent` 和 `aa` 为正整数。`outline` 非负。`padding` 和 `spacing` 分别包含四个和两个非负值。 |
+| `font.layout.validate()` | `line_height` 为正，`baseline` 和页面宽高非负。 |
+| `glyph.validate(font.layout)` | 检查字形矩形。坐标及宽高非负，右边和下边允许恰好落在页面边界上。 |
+| `font.validate()` | 执行以上检查，另外要求有页面时宽高均为正，每个字形都满足 `0 <= page < len(font.pages)`。 |
+
+以上是模型的一致性检查。[AngelCode 的排版说明](https://www.angelcode.com/products/bmfont/doc/render_text.html)分别定义了换行距离和基线偏移。校验允许 `baseline` 大于 `line_height`，例如压缩行距时可以保留原来的基线位置。[格式说明](https://www.angelcode.com/products/bmfont/doc/file_format.html)用 `aa=1` 表示未使用超采样，模型接受任意正整数，因而也能表示超过[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)配置上限 4 的采样等级。
+
+整份字体校验失败时，异常消息包含字段名和相关数值。对于字形错误，`Font.validate()` 通过 `add_note()` 附上字符 ID，例如 `chars[65]`。标准回溯会显示这条注释，单独调用 `str(error)` 时可以另读 `error.__notes__` 获取它。
 
 校验以调用方遵守类型标注为前提。字号、绘制偏移和推进距离可以带符号，字形可以是零面积。校验不打开贴图，不要求字符 ID 是 Unicode 码点，也不检查某种文件编码的整数位宽。它能发现页号越界，但无法判断重排后仍在范围内的页号是否指向预期贴图。
 

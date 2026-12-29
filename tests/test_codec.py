@@ -225,11 +225,18 @@ def test_bad_document_raises_value_error(data: bytes) -> None:
         bmfont.loads(data)
 
 
+def test_baseline_can_exceed_the_line_advance() -> None:
+    font = bmfont.loads(_XML.replace('base="28"', 'base="40"'))
+    assert font.layout.validate() is None
+    assert bmfont.loads(bmfont.dumps(font)).layout.baseline == 40
+
+
 def test_reads_invalid_layout_for_repair_and_checks_before_writing() -> None:
     font = bmfont.loads(_XML.replace('page="1"', 'page="9"'))
     target = BytesIO(b'unchanged')
-    with pytest.raises(ValueError, match=r'chars\[131072\].page=9'):
+    with pytest.raises(ValueError, match='page=9') as exc:
         bmfont.dump(font, target)
+    assert 'chars[131072]' in exc.value.__notes__
     assert target.getvalue() == b'unchanged'
     font.chars[131072].page = 1
     bmfont.dump(font, target)

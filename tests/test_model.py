@@ -158,8 +158,14 @@ def test_channel_and_channel_content_use_separate_vocabularies() -> None:
 def test_validate_reports_invalid_generation_settings(field: str, value: object) -> None:
     font = make_font()
     setattr(font.info, field, value)
-    with pytest.raises(ValueError, match=rf'info\.{field}'):
+    with pytest.raises(ValueError, match=field):
+        font.info.validate()
+    with pytest.raises(ValueError, match=field):
         font.validate()
+
+
+def test_supersampling_is_not_limited_to_the_generator_presets() -> None:
+    assert bmfont.FontInfo('Example', 32, aa=8).validate() is None
 
 
 @pytest.mark.parametrize(
@@ -167,25 +173,27 @@ def test_validate_reports_invalid_generation_settings(field: str, value: object)
     [
         ('line_height', 0),
         ('baseline', -1),
-        ('baseline', 37),
-        ('page_width', 0),
-        ('page_height', 0),
+        ('page_width', -1),
+        ('page_height', -1),
     ],
 )
 def test_validate_reports_invalid_layout(field: str, value: int) -> None:
     font = make_font()
-    font.pages.append('page.png')
     setattr(font.layout, field, value)
-    with pytest.raises(ValueError, match=rf'layout\.{field}'):
+    with pytest.raises(ValueError, match=field):
+        font.layout.validate()
+    with pytest.raises(ValueError, match=field):
         font.validate()
 
 
-def test_validate_allows_an_empty_font_without_texture_dimensions() -> None:
+@pytest.mark.parametrize('field', ['page_width', 'page_height'])
+def test_zero_dimension_requires_an_empty_page_list(field: str) -> None:
     font = make_font()
-    font.layout.page_width = font.layout.page_height = 0
+    setattr(font.layout, field, 0)
+    assert font.layout.validate() is None
     assert font.validate() is None
-    font.layout.page_height = -1
-    with pytest.raises(ValueError, match=r'layout\.page_height'):
+    font.pages.append('page.png')
+    with pytest.raises(ValueError, match=f'{field}=0'):
         font.validate()
 
 
@@ -206,9 +214,13 @@ def font_with_glyph() -> bmfont.Font:
 def test_validate_identifies_out_of_bounds_glyph(
     font_with_glyph: bmfont.Font, field: str, value: int
 ) -> None:
-    setattr(font_with_glyph.chars[65], field, value)
-    with pytest.raises(ValueError, match=rf'chars\[65\].*{field}={value}'):
+    glyph = font_with_glyph.chars[65]
+    setattr(glyph, field, value)
+    with pytest.raises(ValueError, match=f'{field}={value}'):
+        glyph.validate(font_with_glyph.layout)
+    with pytest.raises(ValueError, match=f'{field}={value}') as exc:
         font_with_glyph.validate()
+    assert 'chars[65]' in exc.value.__notes__
 
 
 @pytest.mark.parametrize('page', [-1, 1])
@@ -218,13 +230,15 @@ def test_validate_allows_repair_and_rechecks_current_pages(
     font = font_with_glyph
     glyph = font.chars[65]
     glyph.page = page
-    with pytest.raises(ValueError, match=rf'chars\[65\]\.page={page}'):
+    assert glyph.validate(font.layout) is None
+    with pytest.raises(ValueError, match=f'page={page}') as exc:
         font.validate()
+    assert 'chars[65]' in exc.value.__notes__
     assert glyph.page == page
     glyph.page = 0
     assert font.validate() is None
     font.pages.clear()
-    with pytest.raises(ValueError, match=r'chars\[65\]\.page=0'):
+    with pytest.raises(ValueError, match='page=0'):
         font.validate()
 
 
