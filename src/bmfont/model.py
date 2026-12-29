@@ -13,6 +13,11 @@ class Channel(Flag):
     ALPHA = 8
     ALL = BLUE | GREEN | RED | ALPHA
 
+    B = BLUE
+    G = GREEN
+    R = RED
+    A = ALPHA
+
 
 class ChannelContent(Enum):
     """The data stored in one texture channel (common.*Chnl)."""
@@ -66,7 +71,8 @@ class FontInfo:
 class FontLayout:
     """Line metrics, texture dimensions and channel contents from the common section.
 
-    The baseline is measured in pixels from the top of the line.
+    The baseline is measured in pixels from the top of the line. The default
+    texture has white RGB channels and stores glyph coverage in alpha.
     """
 
     line_height: int
@@ -74,10 +80,10 @@ class FontLayout:
     page_width: int
     page_height: int
     packed: bool = False
-    alpha: ChannelContent
-    red: ChannelContent
-    green: ChannelContent
-    blue: ChannelContent
+    alpha: ChannelContent = ChannelContent.GLYPH
+    red: ChannelContent = ChannelContent.ONE
+    green: ChannelContent = ChannelContent.ONE
+    blue: ChannelContent = ChannelContent.ONE
 
     def validate(self) -> None:
         """Check line metrics and page dimensions, allowing a layout without pages."""
@@ -109,13 +115,27 @@ class Glyph:
     page: int
     channel: Channel = Channel.ALL
 
-    def validate(self, layout: FontLayout) -> None:
-        """Check the texture rectangle. Font.validate() checks the page reference."""
-        if not 0 <= self.x <= self.x + self.width <= layout.page_width:
+    def validate(self, layout: FontLayout | None = None) -> None:
+        """Check the rectangle and page index for negative values.
+
+        With a layout, also check that the rectangle fits on a page.
+        Font.validate() checks that the referenced page exists.
+        """
+        if self.page < 0:
+            raise ValueError(f'page={self.page} must be nonnegative')
+        if self.x < 0 or self.y < 0:
+            raise ValueError(f'Coordinates must be nonnegative, got x={self.x}, y={self.y}')
+        if self.width < 0 or self.height < 0:
+            raise ValueError(
+                f'Dimensions must be nonnegative, got width={self.width}, height={self.height}'
+            )
+        if layout is None:
+            return
+        if self.x + self.width > layout.page_width:
             raise ValueError(
                 f'Invalid x={self.x}, width={self.width} for page width {layout.page_width}'
             )
-        if not 0 <= self.y <= self.y + self.height <= layout.page_height:
+        if self.y + self.height > layout.page_height:
             raise ValueError(
                 f'Invalid y={self.y}, height={self.height} for page height {layout.page_height}'
             )
@@ -154,7 +174,7 @@ class Font:
 
         for code, glyph in self.chars.items():
             try:
-                if not 0 <= glyph.page < page_count:
+                if glyph.page >= page_count:
                     raise ValueError(f'page={glyph.page} out of range for {page_count} pages')
                 glyph.validate(layout)
             except ValueError as error:

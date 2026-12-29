@@ -33,6 +33,7 @@ def edit(font: bmfont.Font) -> None:
     assert_type(font.layout.validate(), None)
     assert_type(font.pages, list[str])
     glyph = assert_type(font.chars[ord('A')], bmfont.Glyph)
+    assert_type(glyph.validate(), None)
     assert_type(glyph.validate(font.layout), None)
     assert_type(glyph.page, int)
     assert_type(glyph.channel, bmfont.Channel)
@@ -48,6 +49,7 @@ def edit(font: bmfont.Font) -> None:
     assert_type(font.kernings.get((ord('A'), ord('V')), 0), int)
     font.layout.alpha = bmfont.ChannelContent.GLYPH
     glyph.channel = bmfont.Channel.RED | bmfont.Channel.ALPHA
+    assert_type(bmfont.Channel.R | bmfont.Channel.A, bmfont.Channel)
     assert_type(glyph.channel & bmfont.Channel.ALPHA, bmfont.Channel)
     assert_type(bmfont.Channel.RED in glyph.channel, bool)
     glyph.channel = bmfont.ChannelContent.GLYPH  # pyright: ignore[reportAttributeAccessIssue]

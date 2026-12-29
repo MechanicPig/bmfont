@@ -10,7 +10,6 @@
 from dataclasses import replace
 
 import bmfont
-from bmfont import ChannelContent as CC
 
 font = bmfont.Font(
     info=bmfont.FontInfo('Example', 32),
@@ -19,10 +18,6 @@ font = bmfont.Font(
         baseline=28,
         page_width=256,
         page_height=128,
-        alpha=CC.GLYPH,
-        red=CC.ONE,
-        green=CC.ONE,
-        blue=CC.ONE,
     ),
     pages=['sheet.png'],
 )
@@ -67,7 +62,7 @@ filename = font.pages[font.chars[ord('A')].page]
 | `spacing` | `(1, 1)` |
 | `outline` | `0` |
 
-`FontLayout` 仅为 `packed` 提供默认值 `False`。即使没有分通道打包，也需要按贴图实际布局指定四个通道的内容。上例把字形存入透明度通道，三个颜色通道恒为一。
+`FontLayout` 只需指定行高、基线和页面宽高。默认采用[无描边白色字形的通道配置](https://www.angelcode.com/products/bmfont/doc/export_options.html)，即 `packed=False`，`alpha=ChannelContent.GLYPH`，`red`、`green` 和 `blue` 均为 `ChannelContent.ONE`。各通道均可按贴图实际内容单独指定。读取文件时仍要求完整的通道声明。
 
 `Glyph.channel` 默认为 `Channel.ALL`。只使用单个通道时可指定 `channel=Channel.ALPHA` 等值。单页字体也需显式传入 `page=0`。
 
@@ -101,12 +96,13 @@ filename = font.pages[font.chars[ord('A')].page]
 | `char.page`、`chnl` | `page`、`channel` | 贴图页索引和字形的通道掩码 |
 | `kerning.first`、`second`、`amount` | `kernings[first, second]` | 前两个字段组成键，值为绘制第二个字符时的水平调整量 |
 
-`Channel` 是四位掩码，使用 `enum.Flag`。蓝、绿、红、透明度通道对应的掩码值分别为 1、2、4、8，`Channel.ALL` 的值为 15。用 `|` 组合通道，用 `in` 判断是否包含某个通道，用 `&` 取交集。
+`Channel` 是四位掩码，使用 `enum.Flag`。`BLUE`、`GREEN`、`RED`、`ALPHA` 的掩码值分别为 1、2、4、8，别名分别为 `B`、`G`、`R`、`A`。`Channel.ALL` 的值为 15。用 `|` 组合通道，用 `in` 判断是否包含某个通道，用 `&` 取交集。
 
 ```python
 from bmfont import Channel
 
-mask = Channel.RED | Channel.ALPHA
+mask = Channel.R | Channel.A
+assert mask == Channel.RED | Channel.ALPHA
 assert mask == Channel(12)
 assert Channel.RED in mask
 assert Channel.BLUE not in mask
@@ -126,6 +122,7 @@ assert mask & Channel.ALPHA == Channel.ALPHA
 ```python
 glyph = font.chars[ord('A')]
 glyph.page = 1
+glyph.validate()
 glyph.validate(font.layout)
 font.pages.append('sheet2.png')
 font.validate()
@@ -135,8 +132,9 @@ font.validate()
 |---|---|
 | `font.info.validate()` | `height_percent` 和 `aa` 为正整数。`outline` 非负。`padding` 和 `spacing` 分别包含四个和两个非负值。 |
 | `font.layout.validate()` | `line_height` 为正，`baseline` 和页面宽高非负。 |
-| `glyph.validate(font.layout)` | 检查字形矩形。坐标及宽高非负，右边和下边允许恰好落在页面边界上。 |
-| `font.validate()` | 执行以上检查，另外要求有页面时宽高均为正，每个字形都满足 `0 <= page < len(font.pages)`。 |
+| `glyph.validate()` | 检查字形的坐标、宽高和页号均非负。 |
+| `glyph.validate(font.layout)` | 进一步检查矩形是否在页面内，右边和下边允许恰好落在页面边界上。 |
+| `font.validate()` | 执行以上检查，另外要求有页面时宽高均为正，每个字形引用的页面都存在。 |
 
 以上是模型的一致性检查。[AngelCode 的排版说明](https://www.angelcode.com/products/bmfont/doc/render_text.html)分别定义了换行距离和基线偏移。校验允许 `baseline` 大于 `line_height`，例如压缩行距时可以保留原来的基线位置。[格式说明](https://www.angelcode.com/products/bmfont/doc/file_format.html)用 `aa=1` 表示未使用超采样，模型接受任意正整数，因而也能表示超过[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)配置上限 4 的采样等级。
 

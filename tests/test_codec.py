@@ -288,6 +288,7 @@ def test_streams_start_at_their_current_positions_and_remain_open_on_error() -> 
         ('aa="4"', 'aa="4_0"', 'info.*aa'),
         ('aa="4"', 'aa="４"', 'info.*aa'),
         ('base="28"', 'base="unknown"', 'common.*base'),
+        ('alphaChnl="0"', '', 'common.*alphaChnl'),
         ('redChnl="1"', 'redChnl="5"', 'common.*redChnl'),
         ('id="1" file', 'id="0" file', r'page\[1\].*id=1.*0'),
         ('id="0" file', 'id="1" file', r'page\[0\].*id=0.*1'),

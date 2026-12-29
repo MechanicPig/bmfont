@@ -1,6 +1,6 @@
 """Public editing workflows, independent of the descriptor encoding."""
 
-from dataclasses import asdict, replace
+from dataclasses import replace
 
 import pytest
 
@@ -15,10 +15,6 @@ def make_font() -> bmfont.Font:
             baseline=28,
             page_width=128,
             page_height=64,
-            alpha=bmfont.ChannelContent.GLYPH,
-            red=bmfont.ChannelContent.ONE,
-            green=bmfont.ChannelContent.ONE,
-            blue=bmfont.ChannelContent.ONE,
         ),
     )
 
@@ -41,14 +37,24 @@ def test_font_info_defaults() -> None:
     )
 
 
-@pytest.mark.parametrize('field', ['alpha', 'red', 'green', 'blue'])
-def test_unpacked_font_still_requires_each_channel_content(field: str) -> None:
+def test_layout_defaults_to_white_glyphs_with_alpha_coverage() -> None:
     layout = make_font().layout
     assert layout.packed is False
-    attrs = asdict(layout)
-    del attrs[field]
-    with pytest.raises(TypeError, match=field):
-        bmfont.FontLayout(**attrs)
+    assert layout.alpha is bmfont.ChannelContent.GLYPH
+    assert layout.red is layout.green is layout.blue is bmfont.ChannelContent.ONE
+
+
+def test_layout_channels_can_be_overridden_independently() -> None:
+    layout = bmfont.FontLayout(
+        line_height=36,
+        baseline=28,
+        page_width=128,
+        page_height=64,
+        red=bmfont.ChannelContent.ZERO,
+    )
+    assert layout.red is bmfont.ChannelContent.ZERO
+    assert layout.green is layout.blue is bmfont.ChannelContent.ONE
+    assert layout.alpha is bmfont.ChannelContent.GLYPH
 
 
 def test_edit_by_character_id_and_page_index() -> None:
@@ -125,6 +131,16 @@ def test_glyph_requires_explicit_page() -> None:
             x_advance=1,
             channel=bmfont.Channel.ALL,
         )
+
+
+def test_short_channel_names_alias_the_full_names() -> None:
+    channel = bmfont.Channel
+    assert channel.R is channel.RED
+    assert channel.G is channel.GREEN
+    assert channel.B is channel.BLUE
+    assert channel.A is channel.ALPHA
+    assert channel.R | channel.A == channel(12)
+    assert [item.name for item in channel] == ['BLUE', 'GREEN', 'RED', 'ALPHA']
 
 
 def test_glyph_channels_combine_as_a_bitmask() -> None:
@@ -208,15 +224,28 @@ def font_with_glyph() -> bmfont.Font:
     return font
 
 
-@pytest.mark.parametrize(
-    ('field', 'value'),
-    [('x', -1), ('y', -1), ('width', -1), ('height', -1), ('width', 9), ('height', 17)],
-)
+@pytest.mark.parametrize('field', ['x', 'y', 'width', 'height', 'page'])
+def test_negative_glyph_fields_are_invalid_without_a_layout(
+    font_with_glyph: bmfont.Font, field: str
+) -> None:
+    glyph = font_with_glyph.chars[65]
+    setattr(glyph, field, -1)
+    with pytest.raises(ValueError, match=f'{field}=-1'):
+        glyph.validate()
+    with pytest.raises(ValueError, match=f'{field}=-1'):
+        glyph.validate(font_with_glyph.layout)
+    with pytest.raises(ValueError, match=f'{field}=-1') as exc:
+        font_with_glyph.validate()
+    assert 'chars[65]' in exc.value.__notes__
+
+
+@pytest.mark.parametrize('field, value', [('width', 9), ('height', 17)])
 def test_validate_identifies_out_of_bounds_glyph(
     font_with_glyph: bmfont.Font, field: str, value: int
 ) -> None:
     glyph = font_with_glyph.chars[65]
     setattr(glyph, field, value)
+    assert glyph.validate() is None
     with pytest.raises(ValueError, match=f'{field}={value}'):
         glyph.validate(font_with_glyph.layout)
     with pytest.raises(ValueError, match=f'{field}={value}') as exc:
@@ -224,18 +253,16 @@ def test_validate_identifies_out_of_bounds_glyph(
     assert 'chars[65]' in exc.value.__notes__
 
 
-@pytest.mark.parametrize('page', [-1, 1])
-def test_validate_allows_repair_and_rechecks_current_pages(
-    font_with_glyph: bmfont.Font, page: int
-) -> None:
+def test_validate_allows_repair_and_rechecks_current_pages(font_with_glyph: bmfont.Font) -> None:
     font = font_with_glyph
     glyph = font.chars[65]
-    glyph.page = page
+    glyph.page = 1
+    assert glyph.validate() is None
     assert glyph.validate(font.layout) is None
-    with pytest.raises(ValueError, match=f'page={page}') as exc:
+    with pytest.raises(ValueError, match='page=1') as exc:
         font.validate()
     assert 'chars[65]' in exc.value.__notes__
-    assert glyph.page == page
+    assert glyph.page == 1
     glyph.page = 0
     assert font.validate() is None
     font.pages.clear()

@@ -110,6 +110,7 @@ def test_page_reference_can_be_repaired_before_writing() -> None:
         ('aa=2', 'aa=2_0', 'line 1.*aa'),
         ('aa=2', 'aa=２', 'line 1.*aa'),
         ('padding=1,2,3,4', 'padding=1,2,3', 'line 1.*padding'),
+        ('blueChnl=4', '', 'line 2.*blueChnl'),
         ('id=1 file', 'id=0 file', 'line 4.*id=1'),
         ('a.png', 'a\0png', 'line 3'),
         ('chars count=2', 'chars count=2\nchars count=2', 'line 6.*chars'),
