@@ -141,3 +141,99 @@ def test_channel_and_channel_content_use_separate_vocabularies() -> None:
     assert bmfont.ChannelContent(0) is bmfont.ChannelContent.GLYPH
     assert bmfont.ChannelContent(4) is bmfont.ChannelContent.ONE
     assert bmfont.Channel(4) is bmfont.Channel.RED
+
+
+@pytest.mark.parametrize(
+    ('field', 'value'),
+    [
+        ('height_percent', 0),
+        ('aa', 0),
+        ('padding', (0, 0, -1, 0)),
+        ('padding', (0, 0)),
+        ('spacing', (0, -1)),
+        ('spacing', ()),
+        ('outline', -1),
+    ],
+)
+def test_validate_reports_invalid_generation_settings(field: str, value: object) -> None:
+    font = make_font()
+    setattr(font.info, field, value)
+    with pytest.raises(ValueError, match=rf'info\.{field}'):
+        font.validate()
+
+
+@pytest.mark.parametrize(
+    ('field', 'value'),
+    [
+        ('line_height', 0),
+        ('baseline', -1),
+        ('baseline', 37),
+        ('page_width', 0),
+        ('page_height', 0),
+    ],
+)
+def test_validate_reports_invalid_layout(field: str, value: int) -> None:
+    font = make_font()
+    font.pages.append('page.png')
+    setattr(font.layout, field, value)
+    with pytest.raises(ValueError, match=rf'layout\.{field}'):
+        font.validate()
+
+
+def test_validate_allows_an_empty_font_without_texture_dimensions() -> None:
+    font = make_font()
+    font.layout.page_width = font.layout.page_height = 0
+    assert font.validate() is None
+    font.layout.page_height = -1
+    with pytest.raises(ValueError, match=r'layout\.page_height'):
+        font.validate()
+
+
+@pytest.fixture
+def font_with_glyph() -> bmfont.Font:
+    font = make_font()
+    font.pages.append('sheet.png')
+    font.chars[65] = bmfont.Glyph(
+        x=120, y=48, width=8, height=16, x_offset=-2, y_offset=-1, x_advance=0, page=0
+    )
+    return font
+
+
+@pytest.mark.parametrize(
+    ('field', 'value'),
+    [('x', -1), ('y', -1), ('width', -1), ('height', -1), ('width', 9), ('height', 17)],
+)
+def test_validate_identifies_out_of_bounds_glyph(
+    font_with_glyph: bmfont.Font, field: str, value: int
+) -> None:
+    setattr(font_with_glyph.chars[65], field, value)
+    with pytest.raises(ValueError, match=rf'chars\[65\].*{field}={value}'):
+        font_with_glyph.validate()
+
+
+@pytest.mark.parametrize('page', [-1, 1])
+def test_validate_allows_repair_and_rechecks_current_pages(
+    font_with_glyph: bmfont.Font, page: int
+) -> None:
+    font = font_with_glyph
+    glyph = font.chars[65]
+    glyph.page = page
+    with pytest.raises(ValueError, match=rf'chars\[65\]\.page={page}'):
+        font.validate()
+    assert glyph.page == page
+    glyph.page = 0
+    assert font.validate() is None
+    font.pages.clear()
+    with pytest.raises(ValueError, match=r'chars\[65\]\.page=0'):
+        font.validate()
+
+
+def test_validate_accepts_signed_metrics_empty_glyphs_and_large_ids(
+    font_with_glyph: bmfont.Font,
+) -> None:
+    font = font_with_glyph
+    font.info.size = -32
+    font.layout.baseline = font.layout.line_height
+    font.chars[0x110000] = replace(font.chars[65], width=0, height=0, x_advance=-1)
+    font.kernings[65, 0x110000] = -3
+    assert font.validate() is None

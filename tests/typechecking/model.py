@@ -8,6 +8,7 @@ import bmfont
 
 
 def edit(font: bmfont.Font) -> None:
+    assert_type(font.validate(), None)
     assert_type(font.info, bmfont.FontInfo)
     assert_type(font.layout, bmfont.FontLayout)
     assert_type(font.pages, list[str])

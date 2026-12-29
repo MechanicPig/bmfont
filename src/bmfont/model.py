@@ -98,3 +98,54 @@ class Font:
     pages: list[str] = field(default_factory=list)
     chars: dict[int, Glyph] = field(default_factory=dict)
     kernings: dict[tuple[int, int], int] = field(default_factory=dict)
+
+    def validate(self) -> None:
+        """Check generation settings, layout metrics and glyph placement.
+
+        Raise ValueError on the first inconsistency. This checks the current
+        in-memory values without changing them or opening any texture files.
+        """
+        info = self.info
+        if info.height_percent <= 0:
+            raise ValueError(f'info.height_percent must be positive, got {info.height_percent}')
+        if info.aa < 1:
+            raise ValueError(f'info.aa must be at least 1, got {info.aa}')
+        if len(info.padding) != 4 or min(info.padding) < 0:
+            raise ValueError(f'info.padding needs four nonnegative values, got {info.padding}')
+        if len(info.spacing) != 2 or min(info.spacing) < 0:
+            raise ValueError(f'info.spacing needs two nonnegative values, got {info.spacing}')
+        if info.outline < 0:
+            raise ValueError(f'info.outline must be nonnegative, got {info.outline}')
+
+        layout = self.layout
+        if layout.line_height <= 0:
+            raise ValueError(f'layout.line_height must be positive, got {layout.line_height}')
+        if not 0 <= layout.baseline <= layout.line_height:
+            raise ValueError(
+                f'layout.baseline must be between 0 and {layout.line_height}, got {layout.baseline}'
+            )
+        min_size = 1 if self.pages else 0
+        if layout.page_width < min_size:
+            raise ValueError(
+                f'layout.page_width must be at least {min_size}, got {layout.page_width}'
+            )
+        if layout.page_height < min_size:
+            raise ValueError(
+                f'layout.page_height must be at least {min_size}, got {layout.page_height}'
+            )
+
+        for code, glyph in self.chars.items():
+            if not 0 <= glyph.page < len(self.pages):
+                raise ValueError(
+                    f'chars[{code}].page={glyph.page} out of range for {len(self.pages)} pages'
+                )
+            if glyph.x < 0 or glyph.width < 0 or glyph.x + glyph.width > layout.page_width:
+                raise ValueError(
+                    f'chars[{code}] x={glyph.x}, width={glyph.width} '
+                    f'outside page width {layout.page_width}'
+                )
+            if glyph.y < 0 or glyph.height < 0 or glyph.y + glyph.height > layout.page_height:
+                raise ValueError(
+                    f'chars[{code}] y={glyph.y}, height={glyph.height} '
+                    f'outside page height {layout.page_height}'
+                )
