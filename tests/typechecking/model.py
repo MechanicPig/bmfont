@@ -14,10 +14,14 @@ def edit(font: bmfont.Font) -> None:
     assert_type(glyph.channel, bmfont.Channel)
     assert_type(font.pages[glyph.page], str)
     assert_type(font.info.charset, str)
+    assert_type(font.info.height_percent, int)
+    assert_type(font.common.baseline, int)
+    assert_type(font.common.page_width, int)
+    assert_type(font.common.page_height, int)
     assert_type(font.common.packed, bool)
-    assert_type(font.common.alpha_channel, bmfont.ChannelContent)
+    assert_type(font.common.alpha, bmfont.ChannelContent)
     assert_type(font.kernings.get((ord('A'), ord('V')), 0), int)
-    font.common.alpha_channel = bmfont.ChannelContent.GLYPH
+    font.common.alpha = bmfont.ChannelContent.GLYPH
     glyph.channel = bmfont.Channel.RED | bmfont.Channel.ALPHA
     assert_type(glyph.channel & bmfont.Channel.ALPHA, bmfont.Channel)
     assert_type(bmfont.Channel.RED in glyph.channel, bool)

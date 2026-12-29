@@ -10,18 +10,19 @@
 from dataclasses import replace
 
 import bmfont
+from bmfont import ChannelContent as CC
 
 font = bmfont.Font(
     bmfont.Info('Example', 32),
     bmfont.Common(
         line_height=36,
-        base=28,
-        scale_width=256,
-        scale_height=128,
-        alpha_channel=bmfont.ChannelContent.GLYPH,
-        red_channel=bmfont.ChannelContent.ONE,
-        green_channel=bmfont.ChannelContent.ONE,
-        blue_channel=bmfont.ChannelContent.ONE,
+        baseline=28,
+        page_width=256,
+        page_height=128,
+        alpha=CC.GLYPH,
+        red=CC.ONE,
+        green=CC.ONE,
+        blue=CC.ONE,
     ),
     pages=['sheet.png'],
 )
@@ -60,7 +61,7 @@ filename = font.pages[font.chars[ord('A')].page]
 | `bold`、`italic` | `False` |
 | `unicode`、`smooth` | `True` |
 | `charset` | `''` |
-| `stretch_height` | `100` |
+| `height_percent` | `100`（保持原始高度） |
 | `aa` | `1` |
 | `padding` | `(0, 0, 0, 0)` |
 | `spacing` | `(1, 1)` |
@@ -87,12 +88,12 @@ filename = font.pages[font.chars[ord('A')].page]
 | `info.face`、`size` | `face`、`size` | 字体名称和有符号的字号 |
 | `info.bold`、`italic`、`unicode`、`smooth` | 同名 | 布尔值 |
 | `info.charset` | `charset` | 字符集名称，允许空字符串 |
-| `info.stretchH`、`aa`、`outline` | `stretch_height`、`aa`、`outline` | 高度百分比、超采样等级、描边厚度 |
+| `info.stretchH`、`aa`、`outline` | `height_percent`、`aa`、`outline` | 高度百分比、超采样等级、描边厚度 |
 | `info.padding`、`spacing` | 同名 | 上右下左四元组、水平与垂直二元组 |
-| `common.lineHeight`、`base` | `line_height`、`base` | 行高和基线位置，基线从行顶向下量，单位为像素 |
-| `common.scaleW`、`scaleH` | `scale_width`、`scale_height` | 页面宽高，单位为像素 |
+| `common.lineHeight`、`base` | `line_height`、`baseline` | 行高和基线位置，基线从行顶向下量，单位为像素 |
+| `common.scaleW`、`scaleH` | `page_width`、`page_height` | 页面宽高，单位为像素 |
 | `common.packed` | `packed` | 是否把不同字形分装到不同通道 |
-| `common.alphaChnl`、`redChnl`、`greenChnl`、`blueChnl` | `alpha_channel`、`red_channel`、`green_channel`、`blue_channel` | 每个通道存储的内容，类型为 `ChannelContent` |
+| `common.alphaChnl`、`redChnl`、`greenChnl`、`blueChnl` | `alpha`、`red`、`green`、`blue` | 每个通道存储的内容，类型为 `ChannelContent` |
 | `page.id`、`file` | `pages[id]` | 列表索引与文件名 |
 | `char.id`、`x`、`y`、`width`、`height` | `chars[id]` 的键和同名矩形字段 | 原点为贴图左上角 |
 | `char.xoffset`、`yoffset`、`xadvance` | `x_offset`、`y_offset`、`x_advance` | 有符号像素值 |

@@ -28,7 +28,8 @@ class ChannelContent(Enum):
 class Info:
     """Source font and generation settings.
 
-    Padding is ordered top, right, bottom, left. Spacing is horizontal, vertical.
+    height_percent is 100 for the original height. Padding is ordered top,
+    right, bottom, left. Spacing is horizontal, vertical.
     """
 
     face: str
@@ -38,7 +39,7 @@ class Info:
     italic: bool = False
     charset: str = ''
     unicode: bool = True
-    stretch_height: int = 100
+    height_percent: int = 100
     smooth: bool = True
     aa: int = 1
     padding: tuple[int, int, int, int] = (0, 0, 0, 0)
@@ -50,18 +51,18 @@ class Info:
 class Common:
     """Line metrics, texture dimensions and channel contents shared by all glyphs.
 
-    base is the baseline distance from the top of the line, in pixels.
+    The baseline is measured in pixels from the top of the line.
     """
 
     line_height: int
-    base: int
-    scale_width: int
-    scale_height: int
+    baseline: int
+    page_width: int
+    page_height: int
     packed: bool = False
-    alpha_channel: ChannelContent
-    red_channel: ChannelContent
-    green_channel: ChannelContent
-    blue_channel: ChannelContent
+    alpha: ChannelContent
+    red: ChannelContent
+    green: ChannelContent
+    blue: ChannelContent
 
 
 @dataclass(kw_only=True)

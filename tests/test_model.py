@@ -12,13 +12,13 @@ def make_font() -> bmfont.Font:
         bmfont.Info('Example', 32),
         bmfont.Common(
             line_height=36,
-            base=28,
-            scale_width=128,
-            scale_height=64,
-            alpha_channel=bmfont.ChannelContent.GLYPH,
-            red_channel=bmfont.ChannelContent.ONE,
-            green_channel=bmfont.ChannelContent.ONE,
-            blue_channel=bmfont.ChannelContent.ONE,
+            baseline=28,
+            page_width=128,
+            page_height=64,
+            alpha=bmfont.ChannelContent.GLYPH,
+            red=bmfont.ChannelContent.ONE,
+            green=bmfont.ChannelContent.ONE,
+            blue=bmfont.ChannelContent.ONE,
         ),
     )
 
@@ -31,7 +31,7 @@ def test_info_defaults_for_new_fonts() -> None:
         italic=False,
         charset='',
         unicode=True,
-        stretch_height=100,
+        height_percent=100,
         smooth=True,
         aa=1,
         padding=(0, 0, 0, 0),
@@ -40,7 +40,7 @@ def test_info_defaults_for_new_fonts() -> None:
     )
 
 
-@pytest.mark.parametrize('field', ['alpha_channel', 'red_channel', 'green_channel', 'blue_channel'])
+@pytest.mark.parametrize('field', ['alpha', 'red', 'green', 'blue'])
 def test_unpacked_font_still_requires_each_channel_content(field: str) -> None:
     common = make_font().common
     assert common.packed is False
