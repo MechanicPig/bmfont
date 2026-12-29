@@ -1,0 +1,49 @@
+[project]
+name = "bmfont"
+version = "0.1.0"
+description = "Typed, editable AngelCode BMFont descriptors for Python"
+requires-python = ">=3.14"
+dependencies = []
+classifiers = [
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Typing :: Typed",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+src = ["src", "tests"]
+line-length = 100
+target-version = "py314"
+extend-exclude = [".bmfont"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "ANN"]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.pyright]
+include = ["src", "tests"]
+exclude = [".bmfont", ".venv"]
+pythonVersion = "3.14"
+typeCheckingMode = "standard"
+reportDeprecated = "warning"
+venvPath = "."
+venv = ".venv"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]

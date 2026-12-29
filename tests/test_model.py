@@ -1,0 +1,77 @@
+"""Public editing workflows, independent of the descriptor encoding."""
+
+import bmfont
+
+
+def make_font() -> bmfont.Font:
+    return bmfont.Font(
+        bmfont.Info('Example', 32),
+        bmfont.Common(line_height=36, base=28, scale_width=128, scale_height=64),
+    )
+
+
+def test_edit_by_character_id_and_declared_page_number() -> None:
+    font = make_font()
+    font.pages[7] = 'textures/sheet.png'
+    font.pages[2] = 'sheet 2.png'
+    code = ord('𠀀')
+    font.chars[code] = bmfont.Glyph(
+        x=0,
+        y=2,
+        width=11,
+        height=17,
+        x_offset=-2,
+        y_offset=3,
+        x_advance=10,
+        page=7,
+        channel=bmfont.Channel.ALL,
+    )
+    glyph = font.chars[code]
+    assert glyph.page is not None
+    assert font.pages[glyph.page] == 'textures/sheet.png'
+    assert list(font.pages) == [7, 2]
+    glyph.x_advance += 1
+    assert font.chars[code].x_advance == 11
+
+
+def test_kerning_is_directional_and_zero_is_an_explicit_entry() -> None:
+    font = make_font()
+    a, v = ord('A'), ord('V')
+    font.kernings[a, v] = -2
+    font.kernings[v, a] = 0
+    assert font.kernings[a, v] == -2
+    assert font.kernings[v, a] == 0
+    del font.kernings[v, a]
+    assert (v, a) not in font.kernings
+
+
+def test_empty_font_has_no_implicit_or_shared_entries() -> None:
+    first, second = make_font(), make_font()
+    first.pages[0] = 'page.png'
+    first.chars[9] = bmfont.Glyph(x=0, y=0, width=0, height=0, x_offset=0, y_offset=0, x_advance=9)
+    first.kernings[9, 9] = 1
+    assert not second.pages and not second.chars and not second.kernings
+    assert first.chars[9].page is None
+    assert first.chars[9].channel is None
+
+
+def test_omitted_settings_differ_from_explicit_zero_empty_and_false() -> None:
+    font = make_font()
+    orig = bmfont.Info('Example', 32)
+    assert font.info == orig
+    font.info.bold = False
+    font.info.charset = ''
+    font.info.outline = 0
+    assert font.info != orig
+    assert orig.bold is None and orig.charset is None and orig.outline is None
+    assert font.info == bmfont.Info('Example', 32, bold=False, charset='', outline=0)
+
+
+def test_channel_mask_and_channel_content_use_separate_vocabularies() -> None:
+    mask = bmfont.Channel.RED | bmfont.Channel.ALPHA
+    assert mask.value == 12
+    assert bmfont.Channel.BLUE not in mask
+    assert bmfont.Channel(15) == bmfont.Channel.ALL
+    assert bmfont.ChannelContent(0) is bmfont.ChannelContent.GLYPH
+    assert bmfont.ChannelContent(4) is bmfont.ChannelContent.ONE
+    assert bmfont.Channel(4) is bmfont.Channel.RED
