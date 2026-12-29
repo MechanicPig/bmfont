@@ -2,9 +2,18 @@
 
 # pyright: reportUnnecessaryTypeIgnoreComment=error
 
+from io import BytesIO
 from typing import assert_type
 
 import bmfont
+
+
+def read_and_write(data: bytes, text: str) -> None:
+    font = assert_type(bmfont.load(BytesIO(data)), bmfont.Font)
+    assert_type(bmfont.loads(data), bmfont.Font)
+    assert_type(bmfont.loads(text), bmfont.Font)
+    assert_type(bmfont.dump(font, BytesIO()), None)
+    assert_type(bmfont.dumps(font), bytes)
 
 
 def edit(font: bmfont.Font) -> None:

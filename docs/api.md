@@ -1,8 +1,8 @@
 # bmfont 的数据模型和公开接口
 
-当前可用的是 [Python 数据模型](../src/bmfont/model.py)。[XML 读写](#xml-读写草案)为接口草案，尚未导出。设计以 [AngelCode BMFont 格式说明](https://www.angelcode.com/products/bmfont/doc/file_format.html)中的 XML 标签为基础。字体描述可以独立于贴图存在，构造和编辑模型都不打开图像。
+`bmfont` 提供可编辑的 [Python 数据模型](../src/bmfont/model.py)和[XML 读写接口](#xml-读写)。设计以 [AngelCode BMFont 格式说明](https://www.angelcode.com/products/bmfont/doc/file_format.html)中的 XML 标签为基础。字体描述可以独立于贴图存在，构造和编辑模型都不打开图像。
 
-格式说明列举了各标签的字段，没有为缺失的 XML 属性指定通用默认值。本库按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)输出的完整字段集建模。下列默认值仅用于在 Python 中构造新对象。XML 读写草案仍要求文件提供完整的字段。
+格式说明列举了各标签的字段，没有为缺失的 XML 属性指定通用默认值。本库按[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontgen.cpp)输出的完整字段集建模。下列默认值仅用于在 Python 中构造新对象。读取 XML 时要求文件提供完整的字段。
 
 ## 构造和编辑
 
@@ -137,27 +137,45 @@ font.validate()
 
 校验以调用方遵守类型标注为前提。字号、绘制偏移和推进距离可以带符号，字形可以是零面积。校验不打开贴图，不要求字符 ID 是 Unicode 码点，也不检查某种文件编码的整数位宽。它能发现页号越界，但无法判断重排后仍在范围内的页号是否指向预期贴图。
 
-## XML 读写草案
+## XML 读写
 
-以下签名用于评审。实现后从包顶层导出。先支持 XML 描述文件，纯文本和二进制格式的编码细节留到需要时决定。
+[四个函数](../src/bmfont/codec.py)都从 `bmfont` 顶层导出。当前仅支持 XML 格式的 BMFont 描述文件。
+
+| 调用 | 输入 | 返回值 |
+|---|---|---|
+| `bmfont.load(fp)` | 可读二进制流 `io.Reader[bytes]` | `Font` |
+| `bmfont.loads(data)` | XML 字节 `bytes` 或已解码的 `str` | `Font` |
+| `bmfont.dump(font, fp)` | 字体和可写二进制流 `io.Writer[bytes]` | `None` |
+| `bmfont.dumps(font)` | 字体 | 带 XML 声明的 UTF-8 `bytes` |
+
+参数按位置传入。`load()` 从当前位置读到流末尾，`dump()` 从当前位置写入。两者均不定位或关闭流，可以直接使用 `ZipFile.open()` 返回的文件对象。字节输入由标准库 `ElementTree` 根据 XML 编码解析。已有字符串直接交给 `loads()`。
+
+下面用内存流演示修改推进距离。换成磁盘文件时分别用 `rb` 和 `wb` 打开。
 
 ```python
-from io import Reader, Writer
+from io import BytesIO
 
-from bmfont import Font
+data = bmfont.dumps(font)
+edited = bmfont.loads(data)
+edited.chars[ord('A')].x_advance += 1
 
-
-def load(fp: Reader[bytes], /) -> Font: ...
-def loads(data: bytes | str, /) -> Font: ...
-def dump(font: Font, fp: Writer[bytes], /) -> None: ...
-def dumps(font: Font, /) -> bytes: ...
+with BytesIO() as stream:
+    bmfont.dump(edited, stream)
+    stream.seek(0)
+    assert bmfont.load(stream) == edited
 ```
 
-文件由调用方打开和关闭。二进制流和内存字节可以直接对接 ZIP、网络或普通文件。读取字节时按 XML 的编码规则解码，传入字符串表示已完成解码。写出 UTF-8 字节。此层只访问描述文件，贴图名称无需能在宿主文件系统中解析。
+### 读取规则
 
-- 读取时按字段映射检查每条记录，拒绝缺失属性、无法解析的值、重复字符 ID 和重复字偶。使用 `ValueError` 报告具体节、条目和字段，底层 I/O 异常保留原类型。没有字偶调整时可以省略整个 `kernings` 节。
-- 按声明顺序读取页面，要求每个 `page.id` 等于该页从 0 开始的序号。遇到跳号、重复或乱序时报告期望页号和实际页号。写出时用 `enumerate(font.pages)` 生成连续页号，允许零页。
-- `common.pages`、`chars.count` 和 `kernings.count` 从对应容器长度派生。读取时处理全部实际条目，计数不符也保留条目。实际样本中有两份字体均声明 306 个字形，实际各含 307 个。按声明值截断会漏字。
-- 按字典迭代顺序写出字形和字偶。每条字形都写出 `page` 和 `chnl`。
-- 目标是标准字段能够语义往返。空白、注释、属性顺序和数值的原文拼写不属于这个模型。遇到未建模的扩展属性或元素，初版拟拒绝读取并报告位置，避免编辑后静默丢失。是否需要扩展字段容器留待样本验证。
-- 读取时保留模型能够表达的错误，例如越界的字形页号，供调用方检查和修复。写出前调用 `font.validate()`，再检查 XML 编码约束。由调用方决定是否覆盖已有文件或保留备份。包内不提供游戏加载、字形回退、字库渲染和贴图打包策略。
+根元素 `<font>` 必须各含一个 `<info>`、`<common>`、`<pages>` 和 `<chars>`，`<kernings>` 可以省略。记录的属性见[字段映射](#字段映射)。整数按十进制解析，布尔值使用 `0` 或 `1`。即使某个字段有构造默认值，文件缺少该属性仍会报错，例如缺失 `info.outline`。
+
+- 按声明顺序读取页面，要求每个 `page.id` 等于该页从 0 开始的序号。跳号、重复或乱序会报告期望页号和实际页号。
+- 重复的字符 ID、重复字偶、未知元素或属性以及无法解析的值都会触发 `ValueError`。错误中的 `char[0]` 表示第一条字形记录。
+- `common.pages`、`chars.count` 和 `kernings.count` 需要能解析为整数。实际条目数与计数不一致时读取全部条目，保留原始顺序。
+- 读取时保留模型可以表达的错误，例如越界的字形页号。需要立即检查时调用 `font.validate()`，也可以修复后再校验。
+
+### 写出规则
+
+写出按当前列表和字典的迭代顺序生成记录，重新计算计数和连续页号，保留零页字体。没有字偶调整时省略 `<kernings>`。标准字段按值往返，原文空白、注释、属性顺序和数字的拼写不保留。
+
+`dump()` 在第一次写入前完成 `font.validate()` 和 XML 编码，非法 XML 字符会触发 `ValueError`。底层 I/O 异常原样传递，已经写出的部分不会回滚。用 `wb` 打开文件会立即截断它，若希望先确认能否编码，可先调用 `dumps()`，再打开目标文件写入。
