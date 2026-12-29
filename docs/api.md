@@ -92,10 +92,24 @@ filename = font.pages[font.chars[ord('A')].page]
 | `page.id`、`file` | `pages[id]` | 列表索引与文件名 |
 | `char.id`、`x`、`y`、`width`、`height` | `chars[id]` 的键和同名矩形字段 | 原点为贴图左上角 |
 | `char.xoffset`、`yoffset`、`xadvance` | `x_offset`、`y_offset`、`x_advance` | 有符号像素值 |
-| `char.page`、`chnl` | `page`、`channel` | 贴图页索引和字形使用的通道 |
+| `char.page`、`chnl` | `page`、`channel` | 贴图页索引和字形的通道掩码 |
 | `kerning.first`、`second`、`amount` | `kernings[first, second]` | 前两个字段组成键，值为绘制第二个字符时的水平调整量 |
 
-`Channel` 采用格式说明列出的五个值。蓝、绿、红、透明度通道依次为 1、2、4、8，全部通道为 15。`ChannelContent` 标记通道中保存的内容，0 到 4 分别为字形、描边、字形和描边、恒为零、恒为一。例如 `Channel.RED` 与 `ChannelContent.ONE` 的值都是 4，两种枚举不能互换。
+`Channel` 是四位掩码，使用 `enum.Flag`。蓝、绿、红、透明度通道对应的掩码值分别为 1、2、4、8，`Channel.ALL` 的值为 15。用 `|` 组合通道，用 `in` 判断是否包含某个通道，用 `&` 取交集。
+
+```python
+from bmfont import Channel
+
+mask = Channel.RED | Channel.ALPHA
+assert mask == Channel(12)
+assert Channel.RED in mask
+assert Channel.BLUE not in mask
+assert mask & Channel.ALPHA == Channel.ALPHA
+```
+
+模型可以表达四个位的任意组合，包含未知位的正整数（如 16）会触发 `ValueError`。[官方生成器](https://svn.code.sf.net/p/bmfont/code/trunk/source/fontpage.cpp)写出单通道或全部通道，使用其他组合时需确认目标读取器支持。
+
+`ChannelContent` 是互斥的 `enum.Enum`，标记一个通道中保存的内容。0 到 4 分别为字形、描边、字形和描边、恒为零、恒为一。例如 `Channel.RED` 与 `ChannelContent.ONE` 的值都是 4，两种枚举不能互换。
 
 ## XML 读写草案
 

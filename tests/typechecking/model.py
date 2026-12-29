@@ -18,6 +18,8 @@ def edit(font: bmfont.Font) -> None:
     assert_type(font.common.alpha_channel, bmfont.ChannelContent)
     assert_type(font.kernings.get((ord('A'), ord('V')), 0), int)
     font.common.alpha_channel = bmfont.ChannelContent.GLYPH
-    glyph.channel = bmfont.Channel.ALPHA
+    glyph.channel = bmfont.Channel.RED | bmfont.Channel.ALPHA
+    assert_type(glyph.channel & bmfont.Channel.ALPHA, bmfont.Channel)
+    assert_type(bmfont.Channel.RED in glyph.channel, bool)
     glyph.channel = bmfont.ChannelContent.GLYPH  # pyright: ignore[reportAttributeAccessIssue]
     font.chars['A'] = glyph  # pyright: ignore[reportArgumentType]

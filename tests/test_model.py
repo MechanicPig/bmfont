@@ -117,10 +117,18 @@ def test_glyph_requires_explicit_page_and_channel() -> None:
         )
 
 
-def test_channel_and_channel_content_use_separate_vocabularies() -> None:
+def test_glyph_channels_combine_as_a_bitmask() -> None:
+    mask = bmfont.Channel.RED | bmfont.Channel.ALPHA
+    assert mask == bmfont.Channel(12)
+    assert bmfont.Channel.RED in mask
+    assert bmfont.Channel.BLUE not in mask
+    assert mask & bmfont.Channel.ALPHA == bmfont.Channel.ALPHA
+    assert bmfont.Channel.ALL.value == 15
     with pytest.raises(ValueError):
-        bmfont.Channel(12)
-    assert bmfont.Channel(15) == bmfont.Channel.ALL
+        bmfont.Channel(16)
+
+
+def test_channel_and_channel_content_use_separate_vocabularies() -> None:
     assert bmfont.ChannelContent(0) is bmfont.ChannelContent.GLYPH
     assert bmfont.ChannelContent(4) is bmfont.ChannelContent.ONE
     assert bmfont.Channel(4) is bmfont.Channel.RED

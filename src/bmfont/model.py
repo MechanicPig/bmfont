@@ -1,17 +1,17 @@
 """The standard sections of an AngelCode BMFont descriptor, independent of its encoding."""
 
 from dataclasses import KW_ONLY, dataclass, field
-from enum import Enum
+from enum import Enum, Flag
 
 
-class Channel(Enum):
-    """One of the five channel selections documented for char.chnl."""
+class Channel(Flag):
+    """Texture channel mask for a glyph (char.chnl)."""
 
     BLUE = 1
     GREEN = 2
     RED = 4
     ALPHA = 8
-    ALL = 15
+    ALL = BLUE | GREEN | RED | ALPHA
 
 
 class ChannelContent(Enum):
