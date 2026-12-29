@@ -87,13 +87,9 @@ def _line(tag: str, attrs: dict[str, str]) -> str:
 
 
 def _iter_lines(font: Font) -> Iterator[str]:
-    attrs = _records.info_attrs(font.info)
-    attrs['face'] = _quote(attrs['face'], 'info.face')
-    attrs['charset'] = _quote(attrs['charset'], 'info.charset')
-    yield _line('info', attrs)
+    yield _line('info', _records.info_attrs(font.info, _quote))
     yield _line('common', _records.common_attrs(font))
-    for i, attrs in enumerate(_records.iter_pages(font)):
-        attrs['file'] = _quote(attrs['file'], f'page[{i}].file')
+    for attrs in _records.iter_pages(font, _quote):
         yield _line('page', attrs)
     yield f'chars count={len(font.chars)}'
     for attrs in _records.iter_chars(font):

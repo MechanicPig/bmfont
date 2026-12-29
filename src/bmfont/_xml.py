@@ -78,22 +78,20 @@ def decode(data: bytes | str) -> Font:
     return font
 
 
-def _check_text(value: str, field: str) -> None:
+def _string(value: str, field: str) -> str:
     # ElementTree escapes markup, but will serialize characters forbidden by XML 1.0.
     if match := _INVALID_XML.search(value):
         raise ValueError(f'Invalid XML character U+{ord(match[0]):04X} in {field}')
+    return value
 
 
 def encode(font: Font) -> bytes:
     """Emit the complete descriptor with derived counts and sequential page IDs."""
-    _check_text(font.info.face, 'info.face')
-    _check_text(font.info.charset, 'info.charset')
     root = ET.Element('font')
-    ET.SubElement(root, 'info', _records.info_attrs(font.info))
+    ET.SubElement(root, 'info', _records.info_attrs(font.info, _string))
     ET.SubElement(root, 'common', _records.common_attrs(font))
     pages = ET.SubElement(root, 'pages')
-    for i, attrs in enumerate(_records.iter_pages(font)):
-        _check_text(attrs['file'], f'page[{i}].file')
+    for attrs in _records.iter_pages(font, _string):
         ET.SubElement(pages, 'page', attrs)
     chars = ET.SubElement(root, 'chars', count=str(len(font.chars)))
     for attrs in _records.iter_chars(font):

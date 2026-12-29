@@ -105,6 +105,28 @@ def test_integer_subclasses_roundtrip_as_decimal_values() -> None:
     assert bmfont.loads(bmfont.dumps(font)) == font
 
 
+@pytest.mark.parametrize('fmt', ['xml', 'text', 'binary'])
+def test_string_fields_use_the_value_instead_of_display_text(fmt: bmfont.Format) -> None:
+    class Name(str, Enum):
+        FACE = 'Snow'
+        CHARSET = 'ANSI'
+        PAGE = 'cover.png'
+
+    class Label(str):
+        def __str__(self) -> str:
+            return '<display "label">'
+
+    font = bmfont.loads(_XML)
+    font.info.face = Name.FACE
+    font.info.unicode = False
+    font.info.charset = Name.CHARSET
+    font.pages = [Name.PAGE, Label('other.png')]
+    result = bmfont.loads(bmfont.dumps(font, fmt=fmt))
+    assert result.info.face == 'Snow'
+    assert result.info.charset == 'ANSI'
+    assert result.pages == ['cover.png', 'other.png']
+
+
 def test_encoded_and_decoded_inputs_respect_their_own_encoding() -> None:
     xml = _XML.replace('UTF-8', 'UTF-16')
     expected = bmfont.loads(_XML)

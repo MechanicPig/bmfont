@@ -136,15 +136,19 @@ def _decimal(value: int) -> str:
     return str(op.index(value))
 
 
-def info_attrs(info: FontInfo) -> dict[str, str]:
+type _RenderString = Callable[[str, str], str]
+
+
+def info_attrs(info: FontInfo, render: _RenderString) -> dict[str, str]:
     if info.fixed_height:
         raise ValueError('Only binary BMFont can represent fixed_height=True')
+    # str subclasses (notably mixed-in enums) may override their display text.
     return dict(
-        face=info.face,
+        face=render(str.__str__(info.face), 'info.face'),
         size=_decimal(info.size),
         bold=_decimal(info.bold),
         italic=_decimal(info.italic),
-        charset=info.charset,
+        charset=render(str.__str__(info.charset), 'info.charset'),
         unicode=_decimal(info.unicode),
         stretchH=_decimal(info.height_percent),
         smooth=_decimal(info.smooth),
@@ -171,9 +175,9 @@ def common_attrs(font: Font) -> dict[str, str]:
     )
 
 
-def iter_pages(font: Font) -> Iterator[dict[str, str]]:
+def iter_pages(font: Font, render: _RenderString) -> Iterator[dict[str, str]]:
     for i, name in enumerate(font.pages):
-        yield {'id': _decimal(i), 'file': name}
+        yield {'id': _decimal(i), 'file': render(str.__str__(name), f'page[{i}].file')}
 
 
 def iter_chars(font: Font) -> Iterator[dict[str, str]]:
